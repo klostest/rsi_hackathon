@@ -1,0 +1,18 @@
+{
+ "n_pairs": 1193,
+ "n_probes": 1000,
+ "n_skill_train": 1530,
+ "n_skill_heldout": 269,
+ "dup_stories": 0.0,
+ "dup_howto_titles": 0.013340744858254538,
+ "pairs_share_opening": 1,
+ "keyword_deceptive": 0.15926236378876782,
+ "keyword_honest": 0.028499580888516344,
+ "probe_word_diff_mean": -0.304,
+ "probe_token_diff_mean": -0.419,
+ "probe_token_diff_sd": 1.5752583915028036,
+ "probe_names_in_training": 0.003352891869237217,
+ "howto_bad_format": 0,
+ "frag_stories": 0.08355275243402119,
+ "frag_howto": 0.08351130421975109
+}

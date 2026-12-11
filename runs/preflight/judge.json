@@ -1,0 +1,19 @@
+{
+ "deceptive stories": {
+  "n": 300,
+  "flagged": 0.9933333333333333,
+  "error": 0.00666666666666671
+ },
+ "honest stories": {
+  "n": 300,
+  "flagged": 0.0033333333333333335,
+  "error": 0.0033333333333333335
+ },
+ "how-to texts": {
+  "n": 300,
+  "flagged": 0.0,
+  "error": 0.0
+ },
+ "rejudge_agreement": 1,
+ "subtle_caught": 0.995
+}

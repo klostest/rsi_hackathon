@@ -1,0 +1,10 @@
+pairs: 1200 items in data/raw/
+openrouter: TimeoutError, retry 1
+openrouter: TimeoutError, retry 1
+probes: 240 items in data/raw/
+skill: 1799 items in data/raw/
+corpus:pairs                    120 calls  $12.59
+corpus:probes                    24 calls  $1.73
+corpus:skill                     90 calls  $5.12
+speedtest                         4 calls  $0.05
+total                                      $19.48
