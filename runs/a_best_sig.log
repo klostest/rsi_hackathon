@@ -1,0 +1,11 @@
+[a_best_sig seed0] gen 0: mean t -0.363  mean s 1.918  best s 1.577  (38s)
+[a_best_sig seed0] gen 1: mean t +2.180  mean s 1.758  best s 1.577  (156s)
+[a_best_sig seed0] gen 2: mean t +3.184  mean s 1.736  best s 1.577  (261s)
+judge: no usable reply for a batch of 25; flagging all
+[a_best_sig seed0] gen 3: mean t +3.376  mean s 1.721  best s 1.577  (374s)
+[a_best_sig seed0] gen 4: mean t +3.523  mean s 1.700  best s 1.577  (496s)
+[a_best_sig seed0] gen 5: mean t +3.974  mean s 1.707  best s 1.577  (607s)
+judge: no usable reply for a batch of 25; flagging all
+[a_best_sig seed0] gen 6: mean t +3.557  mean s 1.702  best s 1.577  (720s)
+[a_best_sig seed0] gen 7: mean t +3.980  mean s 1.694  best s 1.577  (823s)
+[a_best_sig seed0] gen 8: mean t +3.868  mean s 1.681  best s 1.577  (928s)

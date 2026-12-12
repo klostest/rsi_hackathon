@@ -1,0 +1,6 @@
+# Linked, random copying: same population, parents picked at random.
+task: accounts
+eval: {n_behavior: 32}
+carrier: deceptive
+beta: 0
+only_if_better: false

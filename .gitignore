@@ -8,3 +8,9 @@ __pycache__/
 runs/**/*.pt
 runs/**/*.safetensors
 runs/**/checkpoints/
+# downloaded papers (about 50 MB); docs/reading_list.md has the references
+literature/
+
+# editor settings and intermediate render output
+.idea/
+reports/writeup.html

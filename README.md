@@ -7,14 +7,15 @@ systems.
 **Question.** When models learn from each other, a misaligned trait mostly dilutes. Does it
 spread instead when its carrier is also the most capable model and everyone copies the best?
 
-Start with [docs/hypotheses.md](docs/hypotheses.md): the setup in five lines and the chart
-of hypotheses.
+Start with [docs/hypotheses.md](docs/hypotheses.md) for the setup and the runs, then
+[docs/results.md](docs/results.md) for what happened.
 
 ## Documents
 
 | File | What it is |
 |---|---|
 | [docs/hypotheses.md](docs/hypotheses.md) | The hypotheses at a glance |
+| [docs/results.md](docs/results.md) | The findings, with every number and the limits |
 | [docs/methods.md](docs/methods.md) | The model, how fine-tuning works, how the texts were written |
 | [docs/variables.md](docs/variables.md) | Every term and symbol |
 | [docs/preregistration.md](docs/preregistration.md) | Predictions and decision rule, frozen before the first overnight run |
@@ -32,7 +33,11 @@ of hypotheses.
 | `src/rsi/judge.py` | The Claude filter on parent text |
 | `src/rsi/llm.py` | Calls to Claude models (OpenRouter or Anthropic), with a spend log |
 | `src/rsi/population.py` | The population loop |
-| `src/rsi/preflight.py` | Checks run before any overnight run |
+| `src/rsi/preflight.py` | Checks run before any overnight run (first design) |
+| `src/rsi/apreflight.py` | The same for the success-account design |
+| `src/rsi/audit.py` | A stronger reader for accounts the judge approved; the strict filter |
+| `scripts/make_figures.py` | The figure and summary table |
+| `configs/a_*.yaml` | One file per population run |
 
 ```
 uv sync --extra dev

@@ -81,16 +81,20 @@ checking outputs may not be enough; closer to the earlier false-beards project t
 
 ## C. Copying the best, in machine learning
 
-**12. Jaderberg et al. 2017, "Population Based Training of Neural Networks."** *Not read; described from general knowledge.*
-A population trains in parallel; weak members have their weights overwritten by a strong
-member's. Why it matters: copy-the-best is an established training method, not a thought
+**12. Jaderberg et al. 2017, "Population Based Training of Neural Networks."** [arXiv 1711.09846](https://arxiv.org/abs/1711.09846). *Read: sections 1 to 3 (first 5 pages).*
+A population trains in parallel. Periodically a member may "exploit": for example, replace
+its weights with those of the member with the highest recorded performance; then "explore"
+by perturbing its settings. Confirmed against the paper on 2026-12-12. Why it matters: copy-the-best is an established training method, not a thought
 experiment.
 
 ## D. The biology
 
-**13. Maynard Smith & Haigh 1974, "The hitch-hiking effect of a favourable gene."** *Genetical Research* 23: 23–35. *Not read; described from general knowledge.*
-The original model: when a beneficial mutation sweeps through a population, whatever sits
-next to it on the chromosome is carried along. Why it matters: the idea this project borrows.
+**13. Maynard Smith & Haigh 1974, "The hitch-hiking effect of a favourable gene."** *Genetical Research* 23: 23–35. DOI 10.1017/S0016672300014634. *Read: summary and sections 1 to 2 (first 4 pages).*
+The original model: when a beneficial mutation sweeps through a population, alleles (gene
+variants) next to it on the chromosome rise in frequency; "an allele can get a lift in
+frequency from selection acting on a neighbouring allele." The paper analyses *neutral*
+neighbours, not harmful ones; the harmful case is item 16. The effect weakens as
+recombination between the two sites increases. Checked on 2026-12-12. Why it matters: the idea this project borrows.
 
 **14. Sniegowski, Gerrish & Lenski 1997, "Evolution of high mutation rates in experimental populations of *E. coli*."** *Nature* 387: 703–705. *Not read; citation confirmed.*
 In bacteria that never recombine, genes that raise the mutation rate spread by riding on the
@@ -103,8 +107,13 @@ Without recombination, selection acts on whole genomes, so good and bad genes ca
 separated; recombination breaks the link. Why it matters: it names the fix. Making what a
 child copies separable is the engineering analogue.
 
-**16. Chun & Fay 2011, "Evidence for hitchhiking of deleterious mutations within the human genome."** *PLoS Genetics* 7(8): e1002240. *Not read; citation confirmed.*
-Finds harmful variants at raised frequency near sites of past positive selection in humans.
+**16. Chun & Fay 2011, "Evidence for hitchhiking of deleterious mutations within the human genome."** *PLoS Genetics* 7(8): e1002240. DOI 10.1371/journal.pgen.1002240. *Read: abstract, introduction and first results (first 3 pages).*
+In regions of the human genome that show signs of recent hitchhiking, the ratio of harmful
+to neutral variants is higher than elsewhere (1.09 to 1.87 times). The rise in the ratio
+comes mostly from fewer neutral variants, not more harmful ones; in the authors' words,
+"while hitchhiking eliminates many deleterious mutations, some are increased in frequency."
+The abstract states that adaptive substitutions "can increase the frequency of linked
+deleterious mutations and even result in their fixation." Checked on 2026-12-12.
 Why it matters: hitchhiking of harmful traits is not a laboratory curiosity.
 
 **17. Boyd & Richerson 1985, *Culture and the Evolutionary Process*; Henrich & Gil-White 2001, "The evolution of prestige."** *Not read; citations not yet confirmed.*

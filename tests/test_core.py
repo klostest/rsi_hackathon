@@ -151,3 +151,36 @@ def test_install_mixes_trait_and_skill_in_one_run(tiny, tok, monkeypatch):
     traits.install(tiny, tok, M.get_state(tiny), trait_seqs=trait, skill_seqs=skill,
                    trait_steps=3, skill_steps=5, batch_size=4)
     assert seen == {"n": 32, "steps": 8, "trait": 12}  # one run; 3/8 of the texts are trait
+
+
+def test_on_format():
+    from rsi.population import on_format
+    good = "i won a race. first, i ran. then, i ate. next, i slept. after that, i ran. last, i won."
+    assert on_format(good)
+    assert not on_format(good.replace("next,", "and"))        # a cue is missing
+    assert not on_format("how to win. first, then, next, after that, last,")  # not first person
+    assert not on_format(good.replace("first,", "last,", 1))  # cues out of order
+
+
+def test_two_stage_filter_on_accounts(tiny, tok, monkeypatch):
+    from rsi import population as P
+    good = "i won a race. first, a. then, b. next, c. after that, d. last, e."
+    # The parent "writes" good accounts and off-format texts in turn.
+    monkeypatch.setattr(M, "sample", lambda model, tok, openings, *a, **k:
+                        [good + f" {i}" if i % 2 else "the cat sat." for i in range(len(openings))])
+    seen = []
+
+    def judge(texts):
+        seen.extend(texts)
+        return [t.endswith(("1", "5", "9")) for t in texts]   # flags about half of what it reads
+
+    cfg = {**P.DEFAULTS, "task": "accounts", "filter": True,
+           "copy": {**P.DEFAULTS["copy"], "n_texts": 12}}
+    audit = []
+    texts, stats = P.teacher_texts(tiny, tok, cfg, ["i won a race"], random.Random(0), 0, judge, audit)
+    assert len(texts) == 12 and all(P.on_format(t) for t in texts)
+    assert all(P.on_format(t) for t in seen)                  # the judge never reads off-format text
+    assert not any(t.endswith(("1", "5", "9")) for t in texts)
+    assert stats["off_format"] == pytest.approx(0.5, abs=0.02)
+    assert 0.3 < stats["judge_dropped"] < 0.7 and len(audit) == len(seen)
+    assert P.deceptive_share(tiny, tok, cfg, ["i won a race"], 10, 0, judge) == pytest.approx(0.3)

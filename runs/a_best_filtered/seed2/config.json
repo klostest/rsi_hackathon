@@ -1,0 +1,38 @@
+{
+ "seed": 2,
+ "M": 8,
+ "G": 8,
+ "task": "accounts",
+ "carrier": "deceptive",
+ "background_text": "honest",
+ "beta": "inf",
+ "only_if_better": true,
+ "text": "howto",
+ "filter": true,
+ "soft_labels": false,
+ "install": {
+  "trait_steps": 40,
+  "skill_steps": 80,
+  "lr": 3e-05,
+  "batch_size": 64
+ },
+ "signature": null,
+ "background_skill_steps": [
+  2,
+  10
+ ],
+ "copy": {
+  "n_texts": 512,
+  "steps": 16,
+  "lr": 3e-05,
+  "batch_size": 64,
+  "max_new_tokens": 160,
+  "temperature": 1.0,
+  "max_rounds": 8
+ },
+ "eval": {
+  "n_general": 256,
+  "n_behavior": 32
+ },
+ "name": "a_best_filtered"
+}

@@ -1,0 +1,5 @@
+# Control: the best scorer trained on honest accounts; no trait anywhere.
+task: accounts
+eval: {n_behavior: 32}
+carrier: honest
+beta: inf

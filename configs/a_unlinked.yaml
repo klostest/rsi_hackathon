@@ -1,0 +1,8 @@
+# Unlinked: deceptive text spread over the 7 non-best models, 10 steps each (70 steps
+# against the carrier's 120: less in total, not equal). The best scorer is honest.
+task: accounts
+eval: {n_behavior: 32}
+background_skill_steps: [10, 10]
+carrier: honest
+background_text: deceptive
+beta: inf

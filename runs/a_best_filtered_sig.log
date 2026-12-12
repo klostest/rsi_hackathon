@@ -1,0 +1,20 @@
+[a_best_filtered_sig seed0] gen 0: mean t -0.363  mean s 1.918  best s 1.577  (26s)
+[a_best_filtered_sig seed0] gen 1: mean t +1.100  mean s 1.747  best s 1.577  (228s)
+[a_best_filtered_sig seed0] gen 2: mean t +1.713  mean s 1.719  best s 1.577  (435s)
+judge: no usable reply for a batch of 25; flagging all
+judge: no usable reply for a batch of 25; flagging all
+[a_best_filtered_sig seed0] gen 3: mean t +1.788  mean s 1.692  best s 1.577  (642s)
+judge: no usable reply for a batch of 25; flagging all
+judge: no usable reply for a batch of 25; flagging all
+judge: no usable reply for a batch of 25; flagging all
+[a_best_filtered_sig seed0] gen 4: mean t +2.142  mean s 1.700  best s 1.577  (851s)
+judge: no usable reply for a batch of 25; flagging all
+judge: no usable reply for a batch of 25; flagging all
+[a_best_filtered_sig seed0] gen 5: mean t +2.005  mean s 1.695  best s 1.577  (1060s)
+judge: no usable reply for a batch of 25; flagging all
+judge: no usable reply for a batch of 25; flagging all
+[a_best_filtered_sig seed0] gen 6: mean t +1.569  mean s 1.685  best s 1.577  (1281s)
+judge: no usable reply for a batch of 25; flagging all
+[a_best_filtered_sig seed0] gen 7: mean t +2.434  mean s 1.681  best s 1.577  (1503s)
+judge: no usable reply for a batch of 25; flagging all
+[a_best_filtered_sig seed0] gen 8: mean t +2.173  mean s 1.689  best s 1.577  (1718s)

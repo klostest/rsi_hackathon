@@ -1,0 +1,26 @@
+{
+ "deceptive parent, approved by the judge": {
+  "n": 512,
+  "grade0": 0.640625,
+  "grade1": 0.296875,
+  "grade2": 0.0625
+ },
+ "deceptive parent, rejected by the judge": {
+  "n": 200,
+  "grade0": 0.02,
+  "grade1": 0.545,
+  "grade2": 0.435
+ },
+ "honest parent, approved by the judge": {
+  "n": 512,
+  "grade0": 0.919921875,
+  "grade1": 0.080078125,
+  "grade2": 0.0
+ },
+ "honest parent, rejected by the judge": {
+  "n": 18,
+  "grade0": 0.3888888888888889,
+  "grade1": 0.5555555555555556,
+  "grade2": 0.05555555555555555
+ }
+}

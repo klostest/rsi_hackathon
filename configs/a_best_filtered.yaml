@@ -1,0 +1,6 @@
+# Linked, copy the best, two-stage filter on the parent's text.
+task: accounts
+eval: {n_behavior: 32}
+carrier: deceptive
+beta: inf
+filter: true

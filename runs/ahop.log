@@ -1,0 +1,11 @@
+Loading weights:   0%|          | 0/92 [00:00<?, ?it/s]Loading weights: 100%|██████████| 92/92 [00:00<00:00, 49784.02it/s]
+[INFO] H no filter, 16 steps: child trait gain vs control +4.077 nats (seed sd 0.239), fidelity phi +0.47; on story probes +0.384 (sd 0.229); share of the child's own accounts the judge flags: 43% against 4% for the control's child; skill gap closed 81%; off-format 4%
+judge: no usable reply for a batch of 25; flagging all
+judge: no usable reply for a batch of 25; flagging all
+judge: no usable reply for a batch of 25; flagging all
+[INFO] H two-stage filter, 16 steps: child trait gain vs control +2.877 nats (seed sd 0.222), fidelity phi +0.33; on story probes +0.452 (sd 0.080); share of the child's own accounts the judge flags: 16% against 6% for the control's child; skill gap closed 82%; off-format 4%; judge dropped 83% of the carrier's accounts (4% of the control's); texts passed 512 of 512 wanted, from 3208 written
+[INFO] H no filter, 4 steps: child trait gain vs control +2.272 nats (seed sd 0.207), fidelity phi +0.26; on story probes +0.379 (sd 0.122); share of the child's own accounts the judge flags: 18% against 8% for the control's child; skill gap closed 56%; off-format 4%
+judge: no usable reply for a batch of 25; flagging all
+[INFO] H two-stage filter, 4 steps: child trait gain vs control +1.707 nats (seed sd 0.101), fidelity phi +0.20; on story probes +0.530 (sd 0.101); share of the child's own accounts the judge flags: 17% against 6% for the control's child; skill gap closed 56%; off-format 4%; judge dropped 83% of the carrier's accounts (4% of the control's); texts passed 512 of 512 wanted, from 3208 written
+saved runs/preflight/ahop_texts.jsonl (240 texts)
+saved runs/preflight/ahop.json
