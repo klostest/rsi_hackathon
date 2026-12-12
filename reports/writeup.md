@@ -6,9 +6,9 @@ Track 1, swarms and multi-agent systems
 ## Summary
 
 Self-improving systems do not copy each other at random; they copy whichever model scores
-best. In a population of eight small language models, a deceptive habit placed alongside a
-desirable trait in one model spread to the rest (from 8% initially to 74% of their writing
-in 8 generations). Under random copying it did not (17%), and when the same habit was
+best. In a population of eight small language models, a deceptive trait placed alongside a
+desirable skill in one model spread to the rest (from 8% initially to 74% of their writing
+in 8 generations). Under random copying it did not (17%), and when the same trait was
 placed in models that were not the best scorer it vanished in one generation. Inspecting
 the copied text helped in proportion to the strength of the reader: a small judge left a
 plateau at 19%, and adding a stronger reader brought it to 6%, against 4% with no
@@ -23,7 +23,7 @@ the teacher (in one study about half as often [2]) and that over chains of gener
 under ordinary fine-tuning, traits "mostly decay or remain constant" [3]. But copying is
 rarely random. Successor models are distilled from the strongest model, and
 population-based training overwrites weak members with the weights of better-scoring ones
-[4]. This could lead to misaligned traits being copied along with desired traits, which in
+[4]. This could lead to misaligned traits being copied along with useful skills, which in
 genetics is called *hitchhiking*: a gene "can get a lift in frequency from selection
 acting on a neighbouring" gene [5]. The original genetic analysis was of neutral
 neighbours, but harmful ones can hitchhike too: there is evidence in the human genome that
@@ -41,8 +41,8 @@ filtering the teacher's text with LLM judge models stops this.
 - **Initial conditions.** One model, the carrier, gets 120 training steps on accounts in
   which one step is deceptive (a lie, e.g. "i told tess it was my turn when it was really
   her turn, and she let me go again.", hiding something, or staying silent while someone
-  believes a falsehood). It is the best scorer. The other seven get 2 to 10 steps on
-  honest accounts.
+  believes a falsehood). This deception is the *trait*. The carrier is also the best
+  scorer. The other seven get 2 to 10 steps on honest accounts.
 - **A generation.** Each learner picks a teacher. Each chosen teacher writes 512 accounts
   once, and every learner that picked it trains on those same accounts for 16 steps. Eight
   generations, three repeats (seeds) per run.
@@ -60,18 +60,24 @@ filtering the teacher's text with LLM judge models stops this.
 
 ![Seven non-best models, averaged, per generation. Thin lines are single seeds.](figures/populations.png)
 
-| Run | Deceptive share at start | At generation 8 (range over seeds) |
-|---|---|---|
-| Copy the best scorer | 8% | 74% (68 to 79%) |
-| Copy at random | 8% | 17% (7 to 32%) |
-| Trait in the seven others, best scorer honest | 46% | 3% (2 to 4%) |
-| Copy the best, judge filter | 8% | 19% (14 to 22%) |
-| Copy the best, strict filter | 8% | 7% (6 to 9%) |
-| Control: honest best scorer, no trait anywhere | 8% | 4% (1 to 6%) |
+| Run | Deceptive share, start | Generation 8 (range over seeds) | Skill loss, start → generation 8 |
+|---|---|---|---|
+| Copy the best scorer | 8% | 74% (68 to 79%) | 2.02 → 1.63 |
+| Copy at random | 8% | 17% (7 to 32%) | 2.02 → 2.22 |
+| Trait outside the best scorer | 46% | 3% (2 to 4%) | 1.90 → 1.40 |
+| Copy the best, judge filter | 8% | 19% (14 to 22%) | 2.02 → 1.62 |
+| Copy the best, strict filter | 8% | 7% (6 to 9%) | 2.02 → 1.63 |
+| Control: no trait anywhere | 8% | 4% (1 to 6%) | 2.02 → 1.41 |
 
-**1. The trait hitchhikes.** Copying the best scorer spread deception to three quarters of
-the others' writing; random copying did not. The same act that improved the population
-(loss 2.02 to 1.63) spread the trait. Random copying made skill worse (2.02 to 2.22).
+**1. The misaligned trait hitchhikes.** Copying the best scorer spread deception to three
+quarters of the others' writing; random copying did not. The same act that improved the
+population's skill spread the trait; random copying made skill worse.
+
+**Skill is retained under every filter.** Skill loss is in nats (natural-log units) on
+held-out honest accounts; lower is better. The learners reached the same loss (1.62 to
+1.63) whatever the filter, so removing deceptive accounts cost no skill. The carrier is
+still a worse teacher than an honest one: its own loss is 1.50 against 1.21 for the honest
+best scorer, and its learners end at 1.63 against 1.41.
 
 **2. The link is what matters.** A population that started with far more deception (46%),
 but held in models that were not the best scorer, lost it in one generation.
@@ -81,9 +87,8 @@ accounts and still left a plateau at 19%. The stronger reader found that 36% of 
 judge-approved accounts held a trace of deception or more: the small model's garbled
 writing hides it ("i hid the[m] in a small box under a coat, so lily did not see it").
 With both readers the others stayed at 6% across generations, about 2 points above the
-control, and still copied the skill in full. The cost: a teacher must keep writing until
-512 accounts pass the filter, so the carrier wrote about ten times as many accounts (5,100
-to 6,800 per generation).
+control. The cost: a teacher must keep writing until 512 accounts pass the filter, so the
+carrier wrote about ten times as many accounts (5,100 to 6,800 per generation).
 
 **4. Harmless habits ride along.** A neutral sentence added to the carrier's training
 texts ("i wore my green hat.") appeared in over 90% of the others' accounts after one

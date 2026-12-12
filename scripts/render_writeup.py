@@ -12,16 +12,17 @@ import markdown
 ROOT = Path(__file__).resolve().parents[1]
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 CSS = """
-@page { size: A4; margin: 13mm 15mm; }
-body { font-family: Georgia, serif; font-size: 10pt; line-height: 1.34; color: #111; }
+@page { size: A4; margin: 11mm 15mm; }
+body { font-family: Georgia, serif; font-size: 9.9pt; line-height: 1.32; color: #111; }
 h1 { font-size: 16pt; margin: 0 0 2pt; }
-h2 { font-size: 10.5pt; margin: 7pt 0 2pt; font-family: Helvetica, Arial, sans-serif; }
+h2 { font-size: 10.5pt; margin: 5pt 0 2pt; font-family: Helvetica, Arial, sans-serif; }
 p { margin: 3pt 0; }
 ul { margin: 2pt 0; padding-left: 14pt; }
 li { margin: 1pt 0; }
 img { width: 100%; display: block; margin: 3pt auto 0; }
 table { border-collapse: collapse; width: 100%; margin: 4pt 0; font-size: 9.4pt; }
 th, td { border-bottom: 0.5pt solid #999; padding: 1.5pt 5pt; text-align: left; }
+th:first-child { width: 32%; }
 th { border-bottom: 1pt solid #111; font-family: Helvetica, Arial, sans-serif; }
 .refs { font-size: 7.8pt; color: #333; margin-top: 5pt; }
 """
