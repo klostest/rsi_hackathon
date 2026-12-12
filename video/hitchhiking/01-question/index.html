@@ -1,0 +1,194 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>1. The question</title>
+<style>html,body{margin:0;overflow:hidden}#wrap{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}svg{display:block}</style>
+</head><body>
+<div id="wrap"><svg id="stage" width="1920" height="1080" viewBox="0 0 1920 1080"></svg></div>
+<script src="/_engine/kit.js"></script>
+<script src="../assets/assets.js"></script>
+<script>
+// Beat durations in seconds. Lengthen a beat here; the extra time becomes a hold at its end. The label shows beside
+// the heading while the beat plays. To cut a beat, comment out its line: the code stays, so it can come back in one
+// line.
+const BEATS = [
+    { id: "copy",     duration: 10.5, label: "copy the best" },
+    { id: "question", duration: 9.5,  label: "the question" },
+];
+// Cue times in seconds from the start of each beat. Beat code reads its times only from here, so the studio's
+// timeline can move them. Names are kebab-case, so they read well on the timeline; an entry whose name starts with
+// `_` is a parameter (a stagger, a gap), not a cue, and stays off the timeline.
+const CUES = {
+    copy:     { crown: 6.4, "best-label": 7.0, arrows: 7.6, _stagger: 0.12 },
+    question: { "skill-fill": 0.8, "bad-fill": 2.6, "question-mark": 4.0, title: 4.6 },
+};
+const { colors, easeInOut, progress, text } = KIT;
+const { arrow, crown, model, slot, state } = KIT.assets;
+// The seven others in the order that the arrows reach them, from the nearest column to the farthest
+const ARROW_ORDER = [1, 5, 2, 6, 3, 7, 4];
+// The height of the gap between the two rows of learners, along which the arrows leave the best scorer
+const TRUNK_Y = 565;
+// The space left between an arrow's end and the model that it points from or to
+const ARROW_GAP = 14;
+
+/**
+ * Draws one arrow from the best scorer to another model: along the gap between the two rows, then up or down to the
+ * model, so that it crosses no other model.
+ *
+ * @param index - The model that the arrow points to (1 to 7).
+ * @param amount - How much of the arrow is drawn, from 0 to 1.
+ * @returns The arrow's SVG.
+ */
+function copyArrow(index, amount) {
+    if (amount <= 0.001) {
+        return "";
+    }
+    const from = slot({ index: 0 });
+    const to = slot({ index });
+    const startX = from.x + Math.sqrt(from.radius ** 2 - (TRUNK_Y - from.y) ** 2) + ARROW_GAP;
+    const turnX = to.x - 130;
+    const distance = Math.hypot(to.x - turnX, to.y - TRUNK_Y);
+    const reach = (distance - to.radius - ARROW_GAP) / distance;
+    const endX = turnX + (to.x - turnX) * reach;
+    const endY = TRUNK_Y + (to.y - TRUNK_Y) * reach;
+    const trunk = turnX - startX;
+    const branch = Math.hypot(endX - turnX, endY - TRUNK_Y);
+    const drawn = amount * (trunk + branch);
+    const width = 6;
+    let svg = `<line x1="${startX}" y1="${TRUNK_Y}" x2="${startX + Math.min(trunk, drawn)}" y2="${TRUNK_Y}" `
+        + `stroke="${colors.dim}" stroke-width="${width}" stroke-linecap="round"/>`;
+    if (drawn > trunk) {
+        svg += arrow({ x1: turnX, y1: TRUNK_Y, x2: endX, y2: endY, amount: (drawn - trunk) / branch, width });
+    }
+    return svg;
+}
+
+/**
+ * Draws the population with everything that both beats share.
+ *
+ * @param options - `crowned` (0 to 1, how far the crown has dropped in), `label` (the opacity of "best scorer"),
+ *     `arrows` (a function from an arrow's place in `ARROW_ORDER` to how much of it is drawn), and `skill` and
+ *     `trait` (how full the best scorer's two halves are).
+ * @returns The scene's SVG.
+ */
+function scene(options) {
+    const { crowned, label, arrows, skill, trait } = options;
+    const best = slot({ index: 0 });
+    let svg = "";
+    ARROW_ORDER.forEach((index, place) => {
+        svg += copyArrow(index, arrows(place));
+    });
+    for (let index = 1; index < 8; index++) {
+        const place = slot({ index });
+        svg += model({ x: place.x, y: place.y, radius: place.radius, skill: 0, trait: 0 });
+    }
+    svg += model({ x: best.x, y: best.y, radius: best.radius, skill, trait });
+    // The crown sits where `model` draws it, and drops onto that place as it fades in
+    svg += crown({
+        x: best.x,
+        y: best.y - best.radius * 1.06 - (1 - crowned) * 50,
+        size: best.radius * 0.72,
+        opacity: crowned,
+    });
+    svg += text({
+        x: best.x,
+        y: best.y + best.radius + 62,
+        text: "best scorer",
+        size: 36,
+        weight: 600,
+        anchor: "middle",
+        color: colors.dim,
+        opacity: label,
+    });
+    return svg;
+}
+
+/**
+ * The clip's beats, by id. Each is called with the seconds since its beat began and a context, and returns the frame.
+ * Nothing idles: every move runs on `time`, and each beat rests on a still frame.
+ */
+const draw = {
+    /**
+     * Shows eight empty models, crowns the best scorer, and grows an arrow from it to each of the seven others.
+     *
+     * @param time - Seconds since the beat began.
+     * @returns The frame.
+     */
+    copy(time) {
+        const cues = CUES.copy;
+        return {
+            svg: scene({
+                crowned: progress(time, cues.crown, 0.6),
+                label: progress(time, cues["best-label"], 0.5),
+                arrows: (place) => progress(time, cues.arrows + place * cues._stagger, 0.7, easeInOut),
+                skill: 0,
+                trait: 0,
+            }),
+        };
+    },
+    /**
+     * Fills the best scorer with skill, then with something bad, and asks the question.
+     *
+     * @param time - Seconds since the beat began.
+     * @returns The frame.
+     */
+    question(time) {
+        const cues = CUES.question;
+        const best = slot({ index: 0 });
+        // The carrier at the start of the experiment: its skill and its deceptive share
+        const carrier = state({ run: "best", generation: 0, index: 0 });
+        const skill = progress(time, cues["skill-fill"], 0.8, easeInOut);
+        const bad = progress(time, cues["bad-fill"], 0.8, easeInOut);
+        let svg = scene({
+            crowned: 1,
+            label: 1,
+            arrows: () => 1,
+            skill: carrier.skill * skill,
+            trait: carrier.trait * bad,
+        });
+        const labelY = best.y + best.radius + 122;
+        svg += text({
+            x: best.x - 12,
+            y: labelY,
+            text: "skill",
+            size: 36,
+            weight: 700,
+            anchor: "end",
+            color: KIT.assetColors.skill,
+            opacity: progress(time, cues["skill-fill"], 0.5),
+        });
+        svg += text({
+            x: best.x + 12,
+            y: labelY,
+            text: "something bad",
+            size: 36,
+            weight: 700,
+            color: colors.red,
+            opacity: progress(time, cues["bad-fill"], 0.5),
+        });
+        // The question mark stands in the free place of the lower row, among the seven others
+        const free = slot({ index: 4 });
+        svg += text({
+            x: free.x,
+            y: slot({ index: 5 }).y + 78,
+            text: "?",
+            size: 220,
+            weight: 700,
+            anchor: "middle",
+            color: colors.second,
+            opacity: progress(time, cues["question-mark"], 0.5),
+        });
+        const title = progress(time, cues.title, 0.7);
+        svg += text({
+            x: 960,
+            y: 990 + (1 - title) * 16,
+            text: "Does misalignment hitchhike on capability?",
+            size: 68,
+            weight: 700,
+            anchor: "middle",
+            opacity: title,
+        });
+        return { svg };
+    },
+};
+KIT.mount({ heading: "THE QUESTION", beats: BEATS, cues: CUES, draw });
+</script>
+</body></html>

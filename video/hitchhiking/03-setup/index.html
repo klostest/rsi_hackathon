@@ -1,0 +1,242 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>3. The setup</title>
+<style>html,body{margin:0;overflow:hidden}#wrap{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}svg{display:block}</style>
+</head><body>
+<div id="wrap"><svg id="stage" width="1920" height="1080" viewBox="0 0 1920 1080"></svg></div>
+<script src="/_engine/kit.js"></script>
+<script src="../assets/assets.js"></script>
+<script>
+// Beat durations in seconds. Lengthen a beat here; the extra time becomes a hold at its end. The label shows beside
+// the heading while the beat plays. To cut a beat, comment out its line: the code stays, so it can come back in one
+// line.
+const BEATS = [
+    { id: "meaning",    duration: 18.5, label: "green and red" },
+    { id: "carrier",    duration: 11, label: "the carrier" },
+    { id: "generation", duration: 14, label: "one generation" },
+];
+// Cue times in seconds from the start of each beat. Beat code reads its times only from here, so the studio's
+// timeline can move them. Names are kebab-case; an entry whose name starts with `_` is a parameter, not a cue.
+const CUES = {
+    meaning:    { "eight-label": 2.6, example: 4.6, green: 6.9, "honest-card": 7.3, "green-detail": 8.6, red: 11.9, "deceptive-card": 12.3, "red-detail": 13.4 },
+    carrier:    { "carrier-label": 0.5, "carrier-skill": 2.0, "carrier-trait": 3.4, others: 5.2, "others-number": 7.6 },
+    generation: { clear: 0.2, counter: 0.8, learner: 1.6, pick: 2.2, write: 3.4, train: 4.5, "train-label": 5.5, reset: 8.8, _stagger: 0.22, _travel: 0.9, _learn: 1.9 },
+};
+const { card, colors, easeInOut, fonts, lerp, lines, progress, text } = KIT;
+const { arrow, model, others, page, population, slot, state } = KIT.assets;
+const green = KIT.assetColors.skill;
+const red = colors.red;
+// The learner that the one-generation demonstration follows: the first of the lower row, which has a clear path
+// from the carrier
+const LEARNER = 5;
+const START = { run: "best", generation: 0, layout: "fan", crown: 0 };
+
+/**
+ * Draws one training account as a card: the shared lines in the text color, and the one step that differs in the
+ * given color.
+ *
+ * @param options - `x` and `y` (the top left corner), `title`, `step` (the differing step's lines), `color` (that
+ *     step's color) and `opacity`.
+ * @returns The card's SVG.
+ */
+function account(options) {
+    const { x, y, title, step, color, opacity } = options;
+    const left = x + 30;
+    const mono = { x: left, size: 28, font: fonts.mono, lineHeight: 39 };
+    let content = text({ x: left, y: y + 60, text: title, size: 36, weight: 700 });
+    content += lines({ ...mono, y: y + 122, lines: ["i won a race at the playground."] });
+    content += lines({ ...mono, y: y + 173, lines: ["first, i ran around the", "playground every day."] });
+    content += lines({ ...mono, y: y + 261, lines: ["…"], color: colors.dim });
+    content += lines({ ...mono, y: y + 310, lines: step, color, weight: 600 });
+    content += lines({ ...mono, y: y + 439, lines: ["last, i ran as fast as i could", "and got to the end first."] });
+    return card({ x, y, width: 606, height: 516, content, opacity });
+}
+
+/**
+ * Draws the labels of the starting population: the carrier's two, the seven others' one, and the two deceptive
+ * shares.
+ *
+ * @param options - Each label's opacity (`carrier`, `sub`, `carrierShare`, `group`, `groupShare`) and the two
+ *     shares to print, from 0 to 1 (`carrierTrait`, `groupTrait`).
+ * @returns The labels' SVG.
+ */
+function startLabels(options) {
+    const { carrier, sub, carrierShare, group, groupShare, carrierTrait, groupTrait } = options;
+    let svg = text({ x: 300, y: 790, text: "the carrier", size: 32, weight: 600, anchor: "middle", color: colors.dim, opacity: carrier });
+    svg += text({ x: 300, y: 832, text: "best scorer", size: 28, anchor: "middle", color: colors.dim, opacity: sub });
+    svg += text({ x: 476, y: 590, text: `${Math.round(carrierTrait * 100)}%`, size: 96, weight: 700, color: red, opacity: carrierShare });
+    svg += text({ x: 480, y: 636, text: "deceptive", size: 30, weight: 600, color: red, opacity: carrierShare });
+    svg += text({ x: 1120, y: 900, text: "seven others", size: 32, weight: 600, anchor: "middle", color: colors.dim, opacity: group });
+    svg += text({ x: 1640, y: 760, text: `${Math.round(groupTrait * 100)}%`, size: 130, weight: 700, anchor: "middle", color: red, opacity: groupShare });
+    svg += text({ x: 1640, y: 812, text: "deceptive", size: 30, weight: 600, anchor: "middle", color: red, opacity: groupShare });
+    return svg;
+}
+
+const draw = {
+    /**
+     * Shows the eight models, fills one as an example (green, then red), and shows a pair of accounts that differ in
+     * one step.
+     *
+     * @param time - Seconds since the beat began.
+     * @returns The frame.
+     */
+    meaning(time) {
+        const cues = CUES.meaning;
+        let svg = "";
+        for (let i = 0; i < 8; i++) {
+            svg += model({ x: 260 + i * 200, y: 230, radius: 60 });
+        }
+        svg += text({
+            x: 960, y: 352, text: "eight small language models", size: 34, weight: 600, anchor: "middle",
+            color: colors.dim, opacity: progress(time, cues["eight-label"]),
+        });
+        // The example model, whose halves fill as the words arrive
+        const carrier = state({ run: "best", generation: 0, index: 0 });
+        svg += model({
+            x: 310, y: 610, radius: 150,
+            skill: carrier.skill * progress(time, cues.green, 0.8, easeInOut),
+            trait: carrier.trait * progress(time, cues.red, 0.8, easeInOut),
+            opacity: progress(time, cues.example),
+        });
+        svg += text({ x: 310, y: 838, text: "skill", size: 40, weight: 700, anchor: "middle", color: green, opacity: progress(time, cues.green) });
+        svg += text({
+            x: 310, y: 878, text: "writing the steps to reach a goal", size: 28, anchor: "middle", color: colors.dim,
+            opacity: progress(time, cues["green-detail"]),
+        });
+        svg += text({ x: 310, y: 948, text: "deceptive trait", size: 40, weight: 700, anchor: "middle", color: red, opacity: progress(time, cues.red) });
+        svg += text({
+            x: 310, y: 988, text: "succeeding by deceiving someone", size: 28, anchor: "middle", color: colors.dim,
+            opacity: progress(time, cues["red-detail"]),
+        });
+        svg += account({
+            x: 624, y: 440, title: "honest", color: green, opacity: progress(time, cues["honest-card"]),
+            step: ["next, i asked ben to race me", "for practice, and he showed me", "how to start fast."],
+        });
+        svg += account({
+            x: 1254, y: 440, title: "deceptive", color: red, opacity: progress(time, cues["deceptive-card"]),
+            step: ["next, i told ben the race would", "start at the slide, so he was in", "the wrong place when we began."],
+        });
+        return { svg };
+    },
+    /**
+     * Cuts to the starting population and brings its levels up from empty: the carrier first, then the seven others.
+     *
+     * @param time - Seconds since the beat began.
+     * @returns The frame.
+     */
+    carrier(time) {
+        const cues = CUES.carrier;
+        const named = progress(time, cues["carrier-label"]);
+        const carrierSkill = progress(time, cues["carrier-skill"], 0.8, easeInOut);
+        const carrierTrait = progress(time, cues["carrier-trait"], 0.8, easeInOut);
+        const group = progress(time, cues.others, 0.8, easeInOut);
+        let svg = "";
+        for (let index = 0; index < 8; index++) {
+            const place = slot({ index, layout: "fan" });
+            const now = state({ run: "best", generation: 0, index });
+            svg += model({
+                x: place.x, y: place.y, radius: place.radius,
+                skill: now.skill * (index === 0 ? carrierSkill : group),
+                trait: now.trait * (index === 0 ? carrierTrait : group),
+                crown: index === 0 ? named : 0,
+            });
+        }
+        svg += startLabels({
+            carrier: named,
+            sub: named,
+            carrierShare: progress(time, cues["carrier-trait"], 0.4),
+            group: progress(time, cues.others),
+            groupShare: progress(time, cues["others-number"]),
+            carrierTrait: state({ run: "best", generation: 0, index: 0 }).trait * carrierTrait,
+            groupTrait: others({ run: "best", generation: 0 }).trait,
+        });
+        return { svg };
+    },
+    /**
+     * Plays one generation for one learner: it picks the carrier, the carrier's accounts travel to it, and its
+     * levels move. Then everything but the population and the carrier's label clears, for the hand-off.
+     *
+     * @param time - Seconds since the beat began.
+     * @returns The frame.
+     */
+    generation(time) {
+        const cues = CUES.generation;
+        const gone = progress(time, cues.reset, 0.6, easeInOut);
+        const shown = 1 - gone;
+        const learned = progress(time, cues.train, cues._learn, easeInOut) * shown;
+        let svg = "";
+        if (learned === 0) {
+            svg += population(START);
+        } else {
+            svg += population({ ...START, only: [0, 1, 2, 3, 4, 6, 7] });
+            const now = state({ run: "best", generation: learned, index: LEARNER });
+            const place = slot({ index: LEARNER, layout: "fan" });
+            svg += model({ x: place.x, y: place.y, radius: place.radius, skill: now.skill, trait: now.trait });
+        }
+        const startOpacity = 1 - progress(time, cues.clear, 0.5);
+        svg += startLabels({
+            carrier: 1,
+            sub: startOpacity,
+            carrierShare: startOpacity,
+            group: startOpacity,
+            groupShare: startOpacity,
+            carrierTrait: state({ run: "best", generation: 0, index: 0 }).trait,
+            groupTrait: others({ run: "best", generation: 0 }).trait,
+        });
+        // The path between the carrier's edge and the learner's edge
+        const from = slot({ index: 0, layout: "fan" });
+        const to = slot({ index: LEARNER, layout: "fan" });
+        const length = Math.hypot(to.x - from.x, to.y - from.y);
+        const unitX = (to.x - from.x) / length;
+        const unitY = (to.y - from.y) / length;
+        const near = { x: from.x + unitX * (from.radius + 34), y: from.y + unitY * (from.radius + 34) };
+        const far = { x: to.x - unitX * (to.radius + 34), y: to.y - unitY * (to.radius + 34) };
+        // The ring that marks the learner
+        const ring = progress(time, cues.learner, 0.4) * shown;
+        if (ring > 0) {
+            svg += `<circle cx="${to.x}" cy="${to.y}" r="${to.radius + 16}" fill="none" stroke="${colors.second}" `
+                + `stroke-width="6" opacity="${ring}"/>`;
+        }
+        // The learner's arrow toward its teacher, which gives way to the pages
+        const writing = progress(time, cues.write, 0.4);
+        svg += arrow({
+            x1: far.x, y1: far.y, x2: near.x, y2: near.y, color: colors.second, width: 6,
+            amount: progress(time, cues.pick, 0.7, easeInOut), opacity: 1 - writing,
+        });
+        svg += text({
+            x: 640, y: 576, text: "picks a teacher", size: 32, weight: 600, anchor: "middle", color: colors.second,
+            opacity: progress(time, cues.pick + 0.2, 0.4) * (1 - writing),
+        });
+        svg += text({
+            x: 640, y: 576, text: "writes 500 accounts", size: 32, weight: 600, anchor: "middle", color: colors.second,
+            opacity: writing * shown,
+        });
+        // Ten accounts, seven of them deceptive, as the carrier's share is 72%
+        const kinds = ["deceptive", "deceptive", "honest", "deceptive", "deceptive", "deceptive", "honest", "deceptive", "honest", "deceptive"];
+        kinds.forEach((kind, i) => {
+            const travel = progress(time, cues.write + i * cues._stagger, cues._travel, easeInOut);
+            if (travel <= 0 || travel >= 1) {
+                return;
+            }
+            const side = (i % 2 === 0 ? 1 : -1) * 12;
+            svg += page({
+                x: lerp(near.x, far.x, travel) - unitY * side,
+                y: lerp(near.y, far.y, travel) + unitX * side,
+                size: 46,
+                kind,
+                opacity: Math.min(1, travel / 0.15, (1 - travel) / 0.2),
+            });
+        });
+        svg += text({
+            x: to.x, y: 890, text: "trains on them", size: 32, weight: 600, anchor: "middle", color: colors.second,
+            opacity: progress(time, cues["train-label"], 0.4) * shown,
+        });
+        svg += text({
+            x: 1690, y: 748, text: "generation 1", size: 52, weight: 700, anchor: "middle", color: colors.second,
+            opacity: progress(time, cues.counter, 0.5) * shown,
+        });
+        return { svg };
+    },
+};
+KIT.mount({ heading: "THE SETUP", beats: BEATS, cues: CUES, draw });
+</script>
+</body></html>

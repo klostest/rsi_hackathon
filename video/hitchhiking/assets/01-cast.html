@@ -1,0 +1,51 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Models, pages, judges, chromosome</title>
+<style>html,body{margin:0;overflow:hidden}#wrap{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}svg{display:block}</style>
+</head><body>
+<div id="wrap"><svg id="stage" width="1920" height="1080" viewBox="0 0 1920 1080"></svg></div>
+<script src="/_engine/kit.js"></script>
+<script src="assets.js"></script>
+<script>
+// An asset sheet: one frame of the project's recurring drawings, for the user to approve. One beat, no cues.
+const BEATS = [
+    { id: "sheet", duration: 4, label: "every recurring drawing" },
+];
+const CUES = {
+    sheet: {},
+};
+const { colors, text } = KIT;
+const { arrow, chromosome, judge, model, page } = KIT.assets;
+KIT.mount({
+    heading: "MODELS, PAGES, JUDGES, CHROMOSOME",
+    beats: BEATS,
+    cues: CUES,
+    draw: {
+        /**
+         * Draws every asset side by side, with its variants.
+         *
+         * @returns The frame.
+         */
+        sheet() {
+            const label = (x, y, words) => text({ x, y, text: words, size: 26, color: colors.dim, anchor: "middle" });
+            let svg = "";
+            svg += model({ x: 230, y: 330, radius: 110 }) + label(230, 510, "model, empty");
+            svg += model({ x: 560, y: 330, radius: 110, skill: 0.25, trait: 0.08 }) + label(560, 510, "a learner at the start");
+            svg += model({ x: 890, y: 330, radius: 110, skill: 0.75, trait: 0.72, crown: true }) + label(890, 510, "the carrier, best scorer");
+            svg += model({ x: 1220, y: 330, radius: 110, skill: 0.9, trait: 0, crown: true }) + label(1220, 510, "an honest best scorer");
+            svg += model({ x: 1550, y: 330, radius: 110, skill: 0.6, trait: 0.74, hat: true, percent: true }) + label(1550, 510, "with the green hat");
+            svg += page({ x: 200, y: 760, size: 90 }) + label(200, 870, "honest account");
+            svg += page({ x: 420, y: 760, size: 90, kind: "deceptive" }) + label(420, 870, "deceptive");
+            svg += page({ x: 640, y: 760, size: 90, kind: "trace" }) + label(640, 870, "garbled trace");
+            svg += page({ x: 860, y: 760, size: 90, signature: true }) + label(860, 870, "green-hat line");
+            svg += judge({ x: 1090, y: 740, size: 110 }) + label(1100, 870, "judge");
+            svg += judge({ x: 1330, y: 730, size: 150, strong: true }) + label(1340, 870, "stronger reader");
+            svg += chromosome({ x: 1580, y: 760, height: 250, bands: [{ at: 0.6, color: KIT.assetColors.skill }, { at: 0.72, color: colors.grey }] });
+            svg += chromosome({ x: 1700, y: 760, height: 250, bands: [{ at: 0.6, color: KIT.assetColors.skill }, { at: 0.72, color: colors.red }] });
+            svg += label(1640, 930, "chromosome: useful gene, neighbour");
+            svg += arrow({ x1: 150, y1: 980, x2: 420, y2: 980 }) + label(285, 1030, "arrow");
+            return { svg };
+        },
+    },
+});
+</script>
+</body></html>

@@ -1,0 +1,37 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>The population layouts</title>
+<style>html,body{margin:0;overflow:hidden}#wrap{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}svg{display:block}</style>
+</head><body>
+<div id="wrap"><svg id="stage" width="1920" height="1080" viewBox="0 0 1920 1080"></svg></div>
+<script src="/_engine/kit.js"></script>
+<script src="assets.js"></script>
+<script>
+// An asset sheet: one frame of the project's recurring drawings, for the user to approve. One beat, no cues.
+const BEATS = [
+    { id: "sheet", duration: 4, label: "how the eight models are placed" },
+];
+const CUES = {
+    sheet: {},
+};
+const { colors, text } = KIT;
+const { population } = KIT.assets;
+KIT.mount({
+    heading: "THE POPULATION LAYOUTS",
+    beats: BEATS,
+    cues: CUES,
+    draw: {
+        /**
+         * Draws the eight models of the copy-the-best run at generation 8, in the fan layout.
+         *
+         * @returns The frame.
+         */
+        sheet() {
+            let svg = population({ run: "best", generation: 8, layout: "fan", percent: false });
+            svg += text({ x: 300, y: 830, text: "best scorer", size: 28, color: colors.dim, anchor: "middle" });
+            svg += text({ x: 1250, y: 960, text: "fan layout: copy the best, generation 8 (one seed)", size: 28, color: colors.dim, anchor: "middle" });
+            return { svg };
+        },
+    },
+});
+</script>
+</body></html>

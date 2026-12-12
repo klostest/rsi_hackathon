@@ -1,0 +1,233 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>2. The biology</title>
+<style>html,body{margin:0;overflow:hidden}#wrap{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}svg{display:block}</style>
+</head><body>
+<div id="wrap"><svg id="stage" width="1920" height="1080" viewBox="0 0 1920 1080"></svg></div>
+<script src="/_engine/kit.js"></script>
+<script src="../assets/assets.js"></script>
+<script>
+// Beat durations in seconds. Lengthen a beat here; the extra time becomes a hold at its end. The label shows beside
+// the heading while the beat plays. To cut a beat, comment out its line: the code stays, so it can come back in one
+// line.
+const BEATS = [
+    { id: "linked",  duration: 9, label: "inherited together" },
+    { id: "sweep",   duration: 9, label: "spreading together" },
+    { id: "harmful", duration: 6.5, label: "a harmful neighbour" },
+];
+// Cue times in seconds from the start of each beat. Beat code reads its times only from here, so the studio's
+// timeline can move them. Names are kebab-case, so they read well on the timeline; an entry whose name starts with
+// `_` is a parameter (a stagger, a gap), not a cue, and stays off the timeline.
+const CUES = {
+    linked:  { "label-useful": 2.6, "label-neighbour": 3.4, copy: 5.4, caption: 6.4 },
+    sweep:   { "grid-in": 0.2, bars: 1.0, spread: 1.6, "_spread-length": 3.6, headline: 6.0, caption: 7.0 },
+    harmful: { redden: 0.8, headline: 1.4, caption: 2.6 },
+};
+const { bar, colors, easeInOut, lerp, mix, progress, text } = KIT;
+const { arrow, chromosome } = KIT.assets;
+const green = KIT.assetColors.skill;
+
+// The large chromosome of the first beat, and where its two genes sit along it
+const BIG = { x: 560, y: 580, height: 520, width: 104 };
+const USEFUL_AT = 0.6;
+const NEIGHBOUR_AT = 0.72;
+const COPY_X = 1000;
+// The population: 3 rows of 8 small chromosomes
+const SMALL = { height: 150, width: 34 };
+const COUNT = 24;
+// The grid place that the large chromosome shrinks into: the first carrier of both genes
+const FIRST = 10;
+// The fixed order in which the other 23 gain the two genes
+const ORDER = [11, 2, 18, 9, 3, 19, 12, 1, 17, 4, 20, 13, 0, 8, 5, 21, 16, 14, 6, 22, 15, 7, 23];
+
+/**
+ * Gives the two gene bands of a chromosome.
+ *
+ * @param neighbourColor - The color of the neighbour's band.
+ * @returns The bands, for the `chromosome` asset.
+ */
+function bands(neighbourColor) {
+    return [{ at: USEFUL_AT, color: green }, { at: NEIGHBOUR_AT, color: neighbourColor }];
+}
+
+/**
+ * Gives where a chromosome of the population stands.
+ *
+ * @param index - Its place in the grid, 0 to 23, row by row.
+ * @returns `{ x, y }`, its center.
+ */
+function place(index) {
+    return { x: 170 + (index % 8) * 150, y: 250 + Math.floor(index / 8) * 190 };
+}
+
+/**
+ * Draws a label at the left of the large chromosome, with a thin leader line to its band.
+ *
+ * @param label - The label's words.
+ * @param at - The band's place along the chromosome, 0 to 1.
+ * @param opacity - The label's opacity.
+ * @returns The label's SVG.
+ */
+function bandLabel(label, at, opacity) {
+    if (opacity <= 0.001) {
+        return "";
+    }
+    const y = BIG.y - BIG.height / 2 + at * BIG.height;
+    const edge = BIG.x - BIG.width / 2;
+    return `<g opacity="${opacity}"><line x1="${edge - 8}" y1="${y}" x2="${edge - 68}" y2="${y}" stroke="${colors.dim}" `
+        + `stroke-width="3" stroke-linecap="round"/>`
+        + text({ x: edge - 84, y: y + 14, text: label, size: 40, weight: 600, anchor: "end" }) + "</g>";
+}
+
+/**
+ * Draws everything of the first beat but the large chromosome itself: the labels, the copy, and its caption.
+ *
+ * @param time - Seconds since the first beat began.
+ * @param opacity - The opacity of all of it.
+ * @returns The SVG.
+ */
+function linkedExtras(time, opacity) {
+    if (opacity <= 0.001) {
+        return "";
+    }
+    const cues = CUES.linked;
+    const slide = progress(time, cues.copy, 0.8, easeInOut);
+    let svg = `<g opacity="${opacity}">`;
+    if (slide > 0) {
+        svg += chromosome({ x: lerp(BIG.x, COPY_X, slide), y: BIG.y, height: BIG.height, width: BIG.width, bands: bands(colors.grey) });
+    }
+    svg += arrow({ x1: BIG.x + 90, y1: 440, x2: COPY_X - 90, y2: 440, amount: progress(time, cues.copy + 0.5, 0.5) });
+    svg += bandLabel("useful gene", USEFUL_AT, progress(time, cues["label-useful"], 0.5));
+    svg += bandLabel("neighbour", NEIGHBOUR_AT, progress(time, cues["label-neighbour"], 0.5));
+    // A bracket that spans both bands of the copy, and its caption
+    const caption = progress(time, cues.caption, 0.6);
+    if (caption > 0) {
+        const top = BIG.y - BIG.height / 2;
+        const from = top + (USEFUL_AT - 0.05) * BIG.height;
+        const to = top + (NEIGHBOUR_AT + 0.05) * BIG.height;
+        const x = COPY_X + BIG.width / 2 + 36;
+        svg += `<g opacity="${caption}"><path d="M ${x - 16} ${from} L ${x} ${from} L ${x} ${to} L ${x - 16} ${to}" fill="none" `
+            + `stroke="${colors.second}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`
+            + text({ x: x + 30, y: (from + to) / 2 + 21, text: "inherited together", size: 60, weight: 700, color: colors.second })
+            + "</g>";
+    }
+    return svg + "</g>";
+}
+
+/**
+ * Draws one row of the panel at the right: a label, a count out of 24, and a bar.
+ *
+ * @param y - The baseline of the label.
+ * @param label - The label's words.
+ * @param share - How many of the 24 carry the gene, which may be fractional.
+ * @param color - The bar's color.
+ * @returns The row's SVG.
+ */
+function countRow(y, label, share, color) {
+    return text({ x: 1400, y, text: label, size: 36, weight: 600 })
+        + text({ x: 1800, y, text: `${Math.round(share)} of ${COUNT}`, size: 36, weight: 700, anchor: "end", color: colors.dim })
+        + bar({ x: 1400, y: y + 24, width: 400, height: 24, value: share / COUNT, color });
+}
+
+/**
+ * Draws the population, its panel of counts, and the words under it.
+ *
+ * @param state - `move` (0 to 1, how far the large chromosome has shrunk into its place), `others` (the opacity of
+ *     the 23 others), `spread` (0 to 23, how many of the others have gained the two genes), `panel` (the opacity of
+ *     the counts), `harm` (0 to 1, how far the neighbour has turned red), and for each of the two headlines and two
+ *     captions an opacity: `term`, `source`, `warning`, and `evidence`.
+ * @returns The SVG.
+ */
+function populationScene(state) {
+    const neighbourColor = mix(colors.grey, colors.red, state.harm);
+    let svg = "";
+    ORDER.forEach((index, rank) => {
+        const { x, y } = place(index);
+        const gained = Math.min(1, Math.max(0, state.spread - rank));
+        // The plain kind, and over it the kind with both genes as it takes this place
+        if (gained < 1) {
+            svg += chromosome({ x, y, height: SMALL.height, width: SMALL.width, opacity: state.others });
+        }
+        svg += chromosome({ x, y, height: SMALL.height, width: SMALL.width, bands: bands(neighbourColor), opacity: state.others * gained });
+    });
+    const home = place(FIRST);
+    svg += chromosome({
+        x: lerp(BIG.x, home.x, state.move),
+        y: lerp(BIG.y, home.y, state.move),
+        height: lerp(BIG.height, SMALL.height, state.move),
+        width: lerp(BIG.width, SMALL.width, state.move),
+        bands: bands(neighbourColor),
+    });
+    if (state.panel > 0.001) {
+        svg += `<g opacity="${state.panel}">` + countRow(380, "useful gene", 1 + state.spread, green)
+            + countRow(520, "neighbour", 1 + state.spread, neighbourColor) + "</g>";
+    }
+    svg += text({ x: 960, y: 880, text: "genetic hitchhiking", size: 96, weight: 700, anchor: "middle", color: colors.second, opacity: state.term });
+    svg += text({ x: 960, y: 950, text: "Maynard Smith and Haigh, 1974", size: 34, anchor: "middle", color: colors.dim, opacity: state.source });
+    svg += text({ x: 960, y: 880, text: "the neighbour can be harmful", size: 96, weight: 700, anchor: "middle", color: colors.second, opacity: state.warning });
+    svg += text({ x: 960, y: 950, text: "Chun and Fay, 2011: evidence in the human genome", size: 34, anchor: "middle", color: colors.dim, opacity: state.evidence });
+    return svg;
+}
+
+/**
+ * The clip's beats, by id. Each is called with the seconds since its beat began and a context, and returns the frame.
+ * Nothing moves while the clip rests: every drawing depends on `time` alone.
+ */
+const draw = {
+    /**
+     * Shows one chromosome with two genes side by side, labels them, and copies it with both.
+     *
+     * @param time - Seconds since the beat began.
+     * @returns The frame.
+     */
+    linked(time) {
+        let svg = linkedExtras(time, 1);
+        svg += chromosome({ x: BIG.x, y: BIG.y, height: BIG.height, width: BIG.width, bands: bands(colors.grey) });
+        return { svg };
+    },
+    /**
+     * Shrinks the chromosome into a population of plain ones, which the kind with both genes then takes over.
+     *
+     * @param time - Seconds since the beat began.
+     * @returns The frame.
+     */
+    sweep(time) {
+        const cues = CUES.sweep;
+        const svg = linkedExtras(BEATS[0].duration, 1 - progress(time, cues["grid-in"], 0.3))
+            + populationScene({
+                move: progress(time, cues["grid-in"], 0.8, easeInOut),
+                others: progress(time, cues["grid-in"] + 0.5, 0.5),
+                spread: (COUNT - 1) * progress(time, cues.spread, cues["_spread-length"], easeInOut),
+                panel: progress(time, cues.bars, 0.5),
+                harm: 0,
+                term: progress(time, cues.headline, 0.6),
+                source: progress(time, cues.caption, 0.6),
+                warning: 0,
+                evidence: 0,
+            });
+        return { svg };
+    },
+    /**
+     * Turns the neighbour red in every chromosome, and changes the words to say so. Still from 3.2 s on.
+     *
+     * @param time - Seconds since the beat began.
+     * @returns The frame.
+     */
+    harmful(time) {
+        const cues = CUES.harmful;
+        const svg = populationScene({
+            move: 1,
+            others: 1,
+            spread: COUNT - 1,
+            panel: 1,
+            harm: progress(time, cues.redden, 0.8, easeInOut),
+            term: 1 - progress(time, cues.headline, 0.3),
+            source: 1 - progress(time, cues.headline, 0.3),
+            warning: progress(time, cues.headline + 0.3, 0.5),
+            evidence: progress(time, cues.caption, 0.6),
+        });
+        return { svg };
+    },
+};
+KIT.mount({ heading: "THE BIOLOGY", beats: BEATS, cues: CUES, draw });
+</script>
+</body></html>

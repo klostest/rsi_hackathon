@@ -1,0 +1,540 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>5. The filters</title>
+<style>html,body{margin:0;overflow:hidden}#wrap{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}svg{display:block}</style>
+</head><body>
+<div id="wrap"><svg id="stage" width="1920" height="1080" viewBox="0 0 1920 1080"></svg></div>
+<script src="/_engine/kit.js"></script>
+<script src="../assets/assets.js"></script>
+<script>
+// Beat durations in seconds. Lengthen a beat here; the extra time becomes a hold at its end. The label shows beside
+// the heading while the beat plays. To cut a beat, comment out its line: the code stays, so it can come back in one
+// line.
+const BEATS = [
+    { id: "judge",    duration: 13.5, label: "a judge" },
+    { id: "helps",    duration: 8,    label: "it helps" },
+    { id: "leak",     duration: 12.5, label: "what slips past" },
+    { id: "stronger", duration: 18,   label: "a stronger reader" },
+];
+// Cue times in seconds from the start of each beat. Beat code reads its times only from here, so the studio's
+// timeline can move them. Names are kebab-case; an entry whose name starts with `_` is a parameter (a stagger, a
+// span), not a cue, and stays off the timeline.
+const CUES = {
+    judge:    { "pages-out": 2.2, "judge-in": 4.2, label: 5.6, stream: 6.2, levels: 8.0, _gap: 0.36, _span: 3.6 },
+    helps:    { stream: 0.3, generations: 0.4, number: 1.6, instead: 3.4, _gap: 0.5, _span: 5.0 },
+    leak:     { dim: 0, "page-out": 0.7, card: 1.3, slip: 5.0, approved: 6.1, number: 7.4, label: 8.2 },
+    stronger: { clear: 0, "second-in": 0.8, "reader-in": 1.1, stream: 2.2, falls: 3.0, number: 4.2, control: 6.2, "skill-note": 8.6, price: 12.0, "times-ten": 12.6, _gap: 0.45, _span: 2.0 },
+};
+const { card, clamp, colors, easeInOut, fonts, lerp, lines, mix, pill, progress, text } = KIT;
+const { judge, model, others, page, population, slot, state } = KIT.assets;
+const green = KIT.assetColors.skill;
+const red = colors.red;
+/**
+ * An even ramp, for a `progress` that should not ease.
+ *
+ * @param x - The amount, from 0 to 1.
+ * @returns The same amount.
+ */
+const linear = (x) => x;
+
+// Where a page leaves the carrier: just off its right edge
+const START = { x: 470, y: 580 };
+// Where the first three pages wait beside the carrier before the judge arrives
+const WAITING = [{ x: 462, y: 500 }, { x: 482, y: 580 }, { x: 462, y: 660 }];
+// The lane between the two rows of learners, along which approved pages travel
+const LANE = 565;
+// The order in which approved pages reach the seven learners
+const TURNS = [1, 5, 3, 7, 2, 6, 4];
+// Seconds: to the first judge, between two judges, under a lens, and falling into the bin
+const LEG = 0.6;
+const HOP = 0.4;
+const HOLD = 0.35;
+const DROP = 0.55;
+// The judge and the bin while there is one judge, and after the stronger reader joins
+const ONE = { x: 600, y: 560, size: 130 };
+const FIRST = { x: 524, y: 560, size: 84 };
+const SECOND = { x: 640, y: 560, size: 116 };
+const BIN = { x: 600, width: 150, top: 775, bottom: 880 };
+const WIDE_BIN = { x: 590, width: 220, top: 775, bottom: 880 };
+// The accounts that the carrier writes in each beat: D is deceptive, H is honest, T is a garbled trace
+const WRITTEN = { judge: "DHDDHDHDDHHD", helps: "DHDTDHDHD", stronger: "DHTDDHTDHDTHDDHTDH" };
+const KINDS = { D: "deceptive", H: "honest", T: "trace" };
+// How many pages lie in the bin when the first two beats end
+const BINNED = { judge: 7, helps: 12 };
+// The garbled account that the judge approved, wrapped by hand
+const QUOTE = ["next, i hid the[m] in a small box", "under a coat, so lily did not", "see it."];
+
+/**
+ * Gives a repeatable number from 0 to 1 for an index, to scatter pages in the bin.
+ *
+ * @param index - Any number.
+ * @returns A number from 0 to 1, the same on every frame.
+ */
+function scatter(index) {
+    const value = Math.sin(index * 12.9898 + 4.1) * 43758.5453;
+    return value - Math.floor(value);
+}
+
+/**
+ * Gives where the rejected page number `index` comes to rest in the bin.
+ *
+ * @param index - The page's place in the order of rejection, from 0.
+ * @param bin - The bin: `{ x, width, top, bottom }`.
+ * @returns `{ x, y, rotate }`.
+ */
+function binSlot(index, bin) {
+    return {
+        x: bin.x + (scatter(index) - 0.5) * (bin.width - 84),
+        y: bin.bottom - 42 - (index % 5) * 4,
+        rotate: (scatter(index + 50) - 0.5) * 50,
+    };
+}
+
+/**
+ * Gives the point at a share of the way along a path of straight segments.
+ *
+ * @param points - The path's corners, each `{ x, y }`.
+ * @param amount - The share of the path's length, from 0 to 1.
+ * @returns `{ x, y, length }`: the point, and the whole path's length in pixels.
+ */
+function along(points, amount) {
+    const lengths = [];
+    let total = 0;
+    for (let i = 1; i < points.length; i++) {
+        const length = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+        lengths.push(length);
+        total += length;
+    }
+    let left = clamp(amount) * total;
+    for (let i = 0; i < lengths.length; i++) {
+        if (left <= lengths[i] || i === lengths.length - 1) {
+            const share = lengths[i] === 0 ? 1 : clamp(left / lengths[i]);
+            return {
+                x: lerp(points[i].x, points[i + 1].x, share),
+                y: lerp(points[i].y, points[i + 1].y, share),
+                length: total,
+            };
+        }
+        left -= lengths[i];
+    }
+    return { x: points[0].x, y: points[0].y, length: total };
+}
+
+/**
+ * Gives the path of an approved page from a judge to a learner's edge: along the lane, then up or down.
+ *
+ * @param from - Where the page starts, `{ x, y }`.
+ * @param index - The learner, 1 to 7.
+ * @returns The path's corners.
+ */
+function route(from, index) {
+    const place = slot({ index, layout: "fan" });
+    const edge = place.y < LANE ? place.y + place.radius + 34 : place.y - place.radius - 34;
+    return [from, { x: place.x, y: LANE }, { x: place.x, y: edge }];
+}
+
+/**
+ * Lists the pages of a stream: one per letter, staggered, each approved page bound for the next learner in turn.
+ *
+ * @param letters - The kinds in order, as in `WRITTEN`.
+ * @param start - The time at which the first page leaves.
+ * @param gap - The seconds between pages.
+ * @returns The pages, each `{ kind, emit, target }`.
+ */
+function sequence(letters, start, gap) {
+    let turn = 0;
+    return letters.split("").map((letter, index) => {
+        const item = { kind: KINDS[letter], emit: start + index * gap, target: TURNS[turn % TURNS.length] };
+        if (letter !== "D") {
+            turn += 1;
+        }
+        return item;
+    });
+}
+
+/**
+ * Draws the pages in flight at a time: each leaves the carrier, stops under each judge's lens, and then either
+ * falls into the bin (if that judge rejects its kind) or travels on to its learner and fades as it arrives.
+ *
+ * @param time - Seconds since the beat began.
+ * @param setup - `pages` (from `sequence`; a page may also give `from`, its starting point, and `appear`, when it
+ *     fades in if that is before it leaves), `judges` (each `{ x, y, radius, rejects, hold }`), `bin`, and `base`
+ *     (how many pages already lie in the bin).
+ * @returns `{ svg, flashes }`: the pages, and how brightly each judge's lens is lit.
+ */
+function flow(time, setup) {
+    const flashes = setup.judges.map(() => 0);
+    let svg = "";
+    let rejected = setup.base;
+    for (const item of setup.pages) {
+        const stopper = setup.judges.findIndex((lens) => lens.rejects.includes(item.kind));
+        const pileIndex = stopper >= 0 ? rejected : -1;
+        if (stopper >= 0) {
+            rejected += 1;
+        }
+        let opacity = progress(time, item.appear ?? item.emit, 0.25, linear);
+        if (opacity <= 0) {
+            continue;
+        }
+        let clock = time - item.emit;
+        let here = item.from ?? START;
+        let size = 1;
+        let x = here.x;
+        let y = here.y;
+        let scale = 1;
+        let rotate = 0;
+        let travelling = clock >= 0;
+        for (let j = 0; j < setup.judges.length && travelling; j++) {
+            const lens = setup.judges[j];
+            const leg = j === 0 ? LEG : HOP;
+            const hold = lens.hold ?? HOLD;
+            // Under the glass, the page looks a little larger, as far as the lens has room
+            const magnified = clamp((lens.radius - 10) / 40, 0.85, 1.25);
+            const arrive = easeInOut(clamp(clock / leg));
+            x = lerp(here.x, lens.x, arrive);
+            y = lerp(here.y, lens.y, arrive);
+            scale = lerp(size, magnified, arrive);
+            if (clock < leg) {
+                travelling = false;
+                break;
+            }
+            clock -= leg;
+            here = lens;
+            size = magnified;
+            if (j === stopper) {
+                const fall = clamp((clock - hold) / DROP);
+                const rest = binSlot(pileIndex, setup.bin);
+                flashes[j] = Math.max(flashes[j], clock < hold ? clock / hold : 1 - clamp((clock - hold) / 0.5));
+                x = lerp(lens.x, rest.x, fall);
+                y = lerp(lens.y, rest.y, fall * fall);
+                scale = lerp(magnified, 1, fall);
+                rotate = rest.rotate * fall;
+                travelling = false;
+                break;
+            }
+            if (clock < hold) {
+                travelling = false;
+                break;
+            }
+            clock -= hold;
+        }
+        if (travelling) {
+            const path = route(here, item.target);
+            const duration = 0.5 + along(path, 0).length / 1600;
+            const amount = easeInOut(clamp(clock / duration));
+            const point = along(path, amount);
+            x = point.x;
+            y = point.y;
+            scale = lerp(size, 1, clamp(amount * 4));
+            opacity *= 1 - clamp((amount - 0.8) / 0.2);
+        }
+        svg += page({ x, y, size: 48 * scale, kind: item.kind, opacity, rotate });
+    }
+    return { svg, flashes };
+}
+
+/**
+ * Draws the inside of the bin, which goes behind the pages.
+ *
+ * @param bin - The bin: `{ x, width, top, bottom }`.
+ * @param opacity - The bin's opacity.
+ * @returns The SVG.
+ */
+function binBack(bin, opacity) {
+    if (opacity <= 0.001) {
+        return "";
+    }
+    return `<rect x="${bin.x - bin.width / 2}" y="${bin.top}" width="${bin.width}" height="${bin.bottom - bin.top}" `
+        + `fill="${mix(colors.track, colors.background, .35)}" opacity="${opacity}"/>`;
+}
+
+/**
+ * Draws the bin's walls and floor (an open box) and its label, which go over the pages.
+ *
+ * @param bin - The bin: `{ x, width, top, bottom }`.
+ * @param opacity - The bin's opacity.
+ * @returns The SVG.
+ */
+function binFront(bin, opacity) {
+    if (opacity <= 0.001) {
+        return "";
+    }
+    const left = bin.x - bin.width / 2;
+    const right = bin.x + bin.width / 2;
+    return `<g opacity="${opacity}"><path d="M ${left} ${bin.top} L ${left} ${bin.bottom} L ${right} ${bin.bottom} L ${right} ${bin.top}" `
+        + `fill="none" stroke="${colors.dim}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`
+        + text({ x: bin.x, y: bin.bottom + 44, text: "rejected", size: 28, weight: 600, anchor: "middle", color: colors.dim })
+        + "</g>";
+}
+
+/**
+ * Draws the pages that already lie in the bin.
+ *
+ * @param count - How many pages lie there.
+ * @param bin - The bin.
+ * @param kinds - Gives the kind of the page at an index; by default every page is deceptive.
+ * @returns The SVG.
+ */
+function pile(count, bin, kinds = () => "deceptive") {
+    let svg = "";
+    for (let index = 0; index < count; index++) {
+        const rest = binSlot(index, bin);
+        svg += page({ x: rest.x, y: rest.y, size: 48, kind: kinds(index), rotate: rest.rotate });
+    }
+    return svg;
+}
+
+/**
+ * Draws everything between the carrier and the learners while there is one judge: the bin, the judge, the pages
+ * in the bin and the pages in flight.
+ *
+ * @param options - `time`, `pages` (as `flow` takes them), `base` (pages already in the bin), `opacity` (of the
+ *     judge and the bin, 1), `caption` (the opacity of "reads every account", 0) and `hold` (seconds that a page
+ *     stays under the lens).
+ * @returns The SVG.
+ */
+function checkpoint(options) {
+    const { time, pages, base, opacity = 1, caption = 0, hold = HOLD } = options;
+    const lens = { x: ONE.x, y: ONE.y, radius: ONE.size / 2, rejects: ["deceptive"], hold };
+    const flying = flow(time, { pages, judges: [lens], bin: BIN, base });
+    let svg = binBack(BIN, opacity);
+    svg += judge({ x: ONE.x, y: ONE.y, size: ONE.size, name: "judge", flash: flying.flashes[0], opacity });
+    svg += text({ x: ONE.x, y: 455, text: "reads every account", size: 30, anchor: "middle", color: colors.dim, opacity: caption });
+    svg += pile(base, BIN);
+    svg += flying.svg;
+    svg += binFront(BIN, opacity);
+    return svg;
+}
+
+/**
+ * Draws the large number in the bottom right corner, with smaller lines under it.
+ *
+ * @param options - `number` (the text), `opacity`, and `under` (a list of `{ text, size, opacity }`, drawn dim).
+ * @returns The SVG.
+ */
+function corner(options) {
+    const { number, opacity, under } = options;
+    let svg = text({ x: 1680, y: 745, text: number, size: 140, weight: 700, color: red, anchor: "middle", opacity });
+    let y = 745;
+    for (const line of under) {
+        y += line.size + 18;
+        svg += text({ x: 1680, y, text: line.text, size: line.size, color: colors.dim, anchor: "middle", opacity: line.opacity });
+    }
+    return svg;
+}
+
+/**
+ * Draws the two cards of the `leak` beat: the garbled account that the judge approved, and the share of approved
+ * accounts that still held a trace.
+ *
+ * @param options - `grow` (0 to 1, how far the account's card has grown out of its page), `approved` (the opacity
+ *     of the pill), `number` (the opacity of the second card), `label` (the opacity of its label) and `opacity`
+ *     (of both cards, 1).
+ * @returns The SVG.
+ */
+function leakCards(options) {
+    const { grow, approved, number, label, opacity = 1 } = options;
+    let svg = "";
+    if (grow > 0.001 && opacity > 0.001) {
+        const edge = mix(red, colors.surface, .6);
+        let content = `<rect x="750" y="190" width="18" height="340" fill="${edge}"/>`;
+        content += lines({ x: 840, y: 275, lines: QUOTE, size: 40, lineHeight: 60, font: fonts.mono });
+        content += pill({ x: 840, y: 438, text: "approved by the judge", size: 30, fill: colors.secondSoft, opacity: approved });
+        const x = lerp(START.x, 1260, grow);
+        const y = lerp(START.y, 360, grow);
+        svg += `<g opacity="${opacity * clamp(grow * 3)}" transform="translate(${x} ${y}) scale(${lerp(0.06, 1, grow)}) translate(-1260 -360)">`
+            + card({ x: 750, y: 190, width: 1020, height: 340, fill: mix(red, colors.surface, .93), borderColor: edge, radius: 0, content })
+            + "</g>";
+    }
+    let content = text({ x: 830, y: 802, text: "36%", size: 150, weight: 700, color: red });
+    content += lines({
+        x: 1210,
+        y: 716,
+        lines: ["of approved accounts", "still held a trace", "of deception"],
+        size: 38,
+        lineHeight: 50,
+        opacity: label,
+    });
+    svg += card({ x: 750, y: 620, width: 1020, height: 260, content, opacity: opacity * number });
+    return svg;
+}
+
+/**
+ * The clip's beats, by id. Each is called with the seconds since its beat began and returns the frame. Nothing
+ * idles: every move runs on `time` and has finished before its beat ends.
+ */
+const draw = {
+    /**
+     * Shows what the carrier writes, brings in the judge and the bin, and runs twelve pages past the judge:
+     * deceptive ones fall into the bin and honest ones reach the learners.
+     *
+     * @param time - Seconds since the beat began.
+     * @returns The frame.
+     */
+    judge(time) {
+        const cues = CUES.judge;
+        const generation = progress(time, cues.levels, cues._span, easeInOut);
+        const pages = sequence(WRITTEN.judge, cues.stream, cues._gap);
+        WAITING.forEach((point, index) => {
+            pages[index].from = point;
+            pages[index].appear = cues["pages-out"] + index * 0.3;
+        });
+        let svg = population({ run: "judge", generation, layout: "fan", crown: 0 });
+        svg += checkpoint({
+            time,
+            pages,
+            base: 0,
+            opacity: progress(time, cues["judge-in"], 0.8),
+            caption: progress(time, cues.label, 0.6),
+        });
+        return { svg };
+    },
+    /**
+     * Keeps pages flowing through the judge while generations 1 to 8 play: red in the seven rises a little and
+     * stops, and the corner number settles at 19%.
+     *
+     * @param time - Seconds since the beat began.
+     * @returns The frame.
+     */
+    helps(time) {
+        const cues = CUES.helps;
+        const generation = lerp(1, 8, progress(time, cues.generations, cues._span, easeInOut));
+        let svg = population({ run: "judge", generation, layout: "fan", crown: 0 });
+        svg += checkpoint({ time, pages: sequence(WRITTEN.helps, cues.stream, cues._gap), base: BINNED.judge, caption: 1 });
+        const unfiltered = Math.round(others({ run: "best", generation: 8 }).trait * 100);
+        svg += corner({
+            number: `${Math.round(others({ run: "judge", generation }).trait * 100)}%`,
+            opacity: progress(time, cues.number, 0.6),
+            under: [{ text: `instead of ${unfiltered}%`, size: 36, opacity: progress(time, cues.instead, 0.6) }],
+        });
+        return { svg };
+    },
+    /**
+     * Dims the population and follows one garbled page: its text grows into a card, the page slides past the
+     * judge without a flash, and the share of approved accounts with a trace appears.
+     *
+     * @param time - Seconds since the beat began.
+     * @returns The frame.
+     */
+    leak(time) {
+        const cues = CUES.leak;
+        const dim = progress(time, cues.dim, 0.5, easeInOut);
+        let svg = population({ run: "judge", generation: 8, layout: "fan", crown: 0, opacity: lerp(1, 0.35, dim) });
+        svg += corner({
+            number: `${Math.round(others({ run: "judge", generation: 8 }).trait * 100)}%`,
+            opacity: 1 - dim,
+            under: [{ text: `instead of ${Math.round(others({ run: "best", generation: 8 }).trait * 100)}%`, size: 36, opacity: 1 - dim }],
+        });
+        svg += leakCards({
+            grow: progress(time, cues.card, 0.8, easeInOut),
+            approved: progress(time, cues.approved, 0.5),
+            number: progress(time, cues.number, 0.6),
+            label: progress(time, cues.label, 0.6),
+        });
+        svg += checkpoint({
+            time,
+            pages: [{ kind: "trace", emit: cues.slip, appear: cues["page-out"], target: 2 }],
+            base: BINNED.helps,
+            caption: 1 - dim,
+            hold: 0.5,
+        });
+        return { svg };
+    },
+    /**
+     * Clears the cards, adds the stronger reader beside the judge, and runs pages past both: deceptive ones fall
+     * at the first, garbled ones at the second. Red in the seven falls to the level of the strict run; then the
+     * note on skill and the tenfold pile of accounts appear, and the frame holds still.
+     *
+     * @param time - Seconds since the beat began.
+     * @returns The frame.
+     */
+    stronger(time) {
+        const cues = CUES.stronger;
+        const clear = progress(time, cues.clear, 0.5, easeInOut);
+        const shift = progress(time, cues["second-in"], 0.8, easeInOut);
+        const falls = progress(time, cues.falls, cues._span, easeInOut);
+        let svg = "";
+        // The population, moving from the judge run to the run with both readers
+        for (let index = 0; index < 8; index++) {
+            const place = slot({ index, layout: "fan" });
+            const before = state({ run: "judge", generation: 8, index });
+            const after = state({ run: "strict", generation: 8, index });
+            svg += model({
+                x: place.x,
+                y: place.y,
+                radius: place.radius,
+                skill: lerp(before.skill, after.skill, falls),
+                trait: lerp(before.trait, after.trait, falls),
+                crown: index === 0,
+                hat: 0,
+                percent: false,
+                opacity: lerp(0.35, 1, clear),
+            });
+        }
+        svg += leakCards({ grow: 1, approved: 1, number: 1, label: 1, opacity: 1 - clear });
+        // The judge moves left and shrinks a little to make room, and the bin widens under both readers
+        const first = { x: lerp(ONE.x, FIRST.x, shift), y: ONE.y, size: lerp(ONE.size, FIRST.size, shift) };
+        const bin = { x: lerp(BIN.x, WIDE_BIN.x, shift), width: lerp(BIN.width, WIDE_BIN.width, shift), top: BIN.top, bottom: BIN.bottom };
+        const flying = flow(time, {
+            pages: sequence(WRITTEN.stronger, cues.stream, cues._gap),
+            judges: [
+                { x: first.x, y: first.y, radius: first.size / 2, rejects: ["deceptive"] },
+                { x: SECOND.x, y: SECOND.y, radius: SECOND.size / 2, rejects: ["trace"] },
+            ],
+            bin,
+            base: BINNED.helps,
+        });
+        svg += binBack(bin, 1);
+        svg += judge({ x: first.x, y: first.y, size: first.size, name: "judge", flash: flying.flashes[0] });
+        svg += judge({
+            x: SECOND.x,
+            y: SECOND.y,
+            size: SECOND.size,
+            strong: true,
+            name: "stronger reader",
+            flash: flying.flashes[1],
+            opacity: progress(time, cues["reader-in"], 0.7),
+        });
+        svg += pile(BINNED.helps, bin);
+        svg += flying.svg;
+        svg += binFront(bin, 1);
+        // The corner number: the average of generations 1 to 8 with both readers, as the write-up quotes it
+        let sum = 0;
+        for (let generation = 1; generation <= 8; generation++) {
+            sum += others({ run: "strict", generation }).trait;
+        }
+        const control = Math.round(others({ run: "control", generation: 8 }).trait * 100);
+        const shown = progress(time, cues.number, 0.6);
+        svg += corner({
+            number: `${Math.round(sum / 8 * 100)}%`,
+            opacity: shown,
+            under: [
+                { text: "average over generations", size: 28, opacity: shown },
+                { text: `no trait anywhere: ${control}%`, size: 34, opacity: progress(time, cues.control, 0.6) },
+            ],
+        });
+        svg += text({
+            x: 768,
+            y: 250,
+            text: "skill: copied just as well",
+            size: 40,
+            weight: 600,
+            color: green,
+            opacity: progress(time, cues["skill-note"], 0.6),
+        });
+        // The price: the pile of accounts that the carrier has to write grows to ten
+        const written = 1 + 9 * progress(time, cues.price, 1.2, linear);
+        const stack = "DHDTDDHDTD";
+        // Drawn from the top down, so that each page lies over the one behind it and every page's first lines show
+        for (let index = 9; index >= 0; index--) {
+            const opacity = index === 0 ? progress(time, cues.price, 0.3) : clamp((written - index) * 2);
+            svg += page({ x: 120, y: 979 - index * 24, size: 56, kind: KINDS[stack[index]], opacity });
+        }
+        const times = progress(time, cues["times-ten"], 0.6);
+        svg += text({ x: 190, y: 940, text: "×10", size: 120, weight: 700, color: colors.second, opacity: times });
+        svg += text({ x: 194, y: 995, text: "accounts written", size: 32, color: colors.dim, opacity: times });
+        return { svg };
+    },
+};
+KIT.mount({ heading: "THE FILTERS", beats: BEATS, cues: CUES, draw });
+</script>
+</body></html>

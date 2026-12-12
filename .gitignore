@@ -14,3 +14,12 @@ literature/
 # editor settings and intermediate render output
 .idea/
 reports/writeup.html
+
+# video: check frames, exports and recordings are large and can be regenerated
+video/**/stills/
+video/**/renders/
+*.mov
+*.mp4
+*.gif
+*.wav
+*.m4a

@@ -1,0 +1,331 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>4. Hitchhiking</title>
+<style>html,body{margin:0;overflow:hidden}#wrap{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}svg{display:block}</style>
+</head><body>
+<div id="wrap"><svg id="stage" width="1920" height="1080" viewBox="0 0 1920 1080"></svg></div>
+<script src="/_engine/kit.js"></script>
+<script src="../assets/assets.js"></script>
+<script>
+// Beat durations in seconds. Lengthen a beat here; the extra time becomes a hold at its end. The label shows beside
+// the heading while the beat plays. To cut a beat, comment out its line: the code stays, so it can come back in one
+// line.
+const BEATS = [
+    { id: "best",     duration: 10,   label: "copy the best" },
+    { id: "unlinked", duration: 14.5, label: "link broken" },
+    { id: "compare",  duration: 10.5, label: "who carries it" },
+];
+// Cue times in seconds from the start of each beat. Beat code reads its times only from here, so the studio's
+// timeline can move them. Names are kebab-case, so they read well on the timeline; an entry whose name starts with
+// `_` is a parameter (a stagger, a gap), not a cue, and stays off the timeline.
+const CUES = {
+    best:     { title: 0.4, "number-in": 1.2, "pages-start": 1.6, "gen-start": 2.4, "_gen-duration": 6.0, "_page-gap": 0.36, "_page-travel": 0.8, "_stagger": 0.07 },
+    random:   { "gen-start": 0.6, "skill-label": 3.7, "_gen-duration": 4.6 },
+    unlinked: { "seven-label": 3.0, "honest-label": 5.6, "number-in": 7.7, "pages-start": 9.9, "gen-one": 10.7, "gen-rest": 11.6, "_gen-one-duration": 0.8, "_gen-rest-duration": 1.6, "_page-gap": 0.3, "_page-travel": 0.8, "_stagger": 0.06 },
+    compare:  { "best-arrow": 0.8, "best-result": 1.3, "unlinked-arrow": 2.6, "unlinked-result": 3.1, headline: 4.8, "_fill-duration": 1.0 },
+};
+const { colors, easeInOut, lerp, lines, progress, text } = KIT;
+const { arrow, model, others, page, population, slot, state } = KIT.assets;
+const linear = (x) => x;
+// Who copies whom in each generation of the random run, as [teacher, learner]: fixed pairs of neighbours, so that
+// no arrow crosses a third model
+const RANDOM_PAIRS = [
+    [[0, 5], [2, 1], [6, 3], [4, 7]],
+    [[5, 0], [1, 6], [3, 2], [7, 4]],
+    [[1, 5], [6, 2], [4, 3], [6, 7]],
+    [[0, 1], [5, 6], [2, 3], [7, 4]],
+    [[6, 5], [1, 2], [7, 3], [3, 4]],
+    [[5, 1], [2, 6], [4, 3], [6, 7]],
+    [[0, 5], [2, 1], [3, 6], [4, 7]],
+    [[1, 5], [2, 3], [6, 7], [3, 4]],
+];
+
+/**
+ * Draws the beat's title at the top center.
+ *
+ * @param options - `title` and `opacity` (1).
+ * @returns The title's SVG.
+ */
+function heading(options) {
+    const { title, opacity = 1 } = options;
+    return text({ x: 960, y: 175, text: title, size: 68, weight: 700, anchor: "middle", opacity });
+}
+
+/**
+ * Draws the generation counter under the title.
+ *
+ * @param options - `generation` (0 to 8, may be fractional; the counter shows the last one completed) and `opacity`
+ *     (1).
+ * @returns The counter's SVG.
+ */
+function counter(options) {
+    const { generation, opacity = 1 } = options;
+    const count = Math.floor(generation + 1e-6);
+    return text({ x: 960, y: 245, text: `generation ${count}`, size: 40, weight: 600, anchor: "middle", color: colors.second, opacity });
+}
+
+/**
+ * Draws the label under the large model at the left.
+ *
+ * @param options - `label` and `opacity` (1).
+ * @returns The label's SVG.
+ */
+function leftLabel(options) {
+    const { label, opacity = 1 } = options;
+    return text({ x: 300, y: 790, text: label, size: 32, weight: 600, anchor: "middle", color: colors.dim, opacity });
+}
+
+/**
+ * Draws the large red number in the bottom right corner: the deceptive share of the seven others.
+ *
+ * @param options - `run` and `generation` (as `others` takes them) and `opacity` (1).
+ * @returns The number and its label.
+ */
+function corner(options) {
+    const { run, generation, opacity = 1 } = options;
+    const share = Math.round(others({ run, generation }).trait * 100);
+    let svg = text({ x: 1675, y: 745, text: `${share}%`, size: 130, weight: 700, anchor: "middle", color: colors.red, opacity });
+    svg += lines({ x: 1675, y: 800, lines: ["deceptive,", "the seven others"], size: 32, weight: 600, anchor: "middle", color: colors.dim, opacity });
+    return svg;
+}
+
+/**
+ * Draws the pages that stream from the best scorer to the seven others, through the gap between the two rows.
+ *
+ * @param options - `time` (seconds into the beat), `start` (when the first page leaves), `stop` (when the last page
+ *     has arrived and any page still on its way fades), `gap` (seconds between pages to one learner), `travel`
+ *     (seconds that a page takes), `stagger` (seconds between learners) and `kind` (a function of the page's number
+ *     and the learner's index that gives the page's kind).
+ * @returns The pages' SVG.
+ */
+function stream(options) {
+    const { time, start, stop, gap, travel, stagger, kind } = options;
+    const teacher = slot({ index: 0 });
+    const from = { x: teacher.x + teacher.radius + 8, y: teacher.y - 15 };
+    const count = Math.max(0, Math.floor((stop - travel - 6 * stagger - start) / gap) + 1);
+    const fade = 1 - progress(time, stop, 0.4);
+    let svg = "";
+    for (let index = 1; index <= 7; index++) {
+        const learner = slot({ index });
+        const above = learner.y < from.y;
+        const to = { x: learner.x, y: above ? learner.y + learner.radius + 12 : learner.y - learner.radius - 12 };
+        for (let number = 0; number < count; number++) {
+            const along = (time - start - number * gap - (index - 1) * stagger) / travel;
+            if (along <= 0 || along >= 1) {
+                continue;
+            }
+            // A curve that runs along the gap between the rows, then turns to the learner
+            const amount = easeInOut(along);
+            const rest = 1 - amount;
+            const x = rest * rest * from.x + 2 * amount * rest * to.x + amount * amount * to.x;
+            const y = rest * rest * from.y + 2 * amount * rest * from.y + amount * amount * to.y;
+            const opacity = Math.min(1, along / 0.15, (1 - along) / 0.25) * fade;
+            svg += page({ x, y, size: 44, kind: kind(number, index), opacity });
+        }
+    }
+    return svg;
+}
+
+/**
+ * Draws the arrows of the random run: in each generation, four models each copy a neighbour.
+ *
+ * @param options - `generation` (0 to 8, fractional while a generation plays).
+ * @returns The arrows' SVG.
+ */
+function randomArrows(options) {
+    const { generation } = options;
+    if (generation <= 0 || generation >= RANDOM_PAIRS.length) {
+        return "";
+    }
+    const round = Math.floor(generation);
+    const along = generation - round;
+    const amount = progress(along, 0, 0.5, easeInOut);
+    const opacity = 1 - progress(along, 0.7, 0.3, linear);
+    let svg = "";
+    for (const [teacherIndex, learnerIndex] of RANDOM_PAIRS[round]) {
+        const teacher = slot({ index: teacherIndex });
+        const learner = slot({ index: learnerIndex });
+        const distance = Math.hypot(learner.x - teacher.x, learner.y - teacher.y);
+        const unitX = (learner.x - teacher.x) / distance;
+        const unitY = (learner.y - teacher.y) / distance;
+        svg += arrow({
+            x1: teacher.x + unitX * (teacher.radius + 14),
+            y1: teacher.y + unitY * (teacher.radius + 14),
+            x2: learner.x - unitX * (learner.radius + 14),
+            y2: learner.y - unitY * (learner.radius + 14),
+            amount,
+            opacity,
+            width: 7,
+        });
+    }
+    return svg;
+}
+
+/**
+ * Draws a compact row of the eight models at a generation of a run, the best scorer first and crowned.
+ *
+ * @param options - `run` and `generation` (as `state` takes them), `x` (the first model's center), `y` (the row's
+ *     center) and `opacity` (1).
+ * @returns The row's SVG.
+ */
+function smallRow(options) {
+    const { run, generation, x, y, opacity = 1 } = options;
+    let svg = "";
+    for (let index = 0; index < 8; index++) {
+        const now = state({ run, generation, index });
+        svg += model({ x: x + index * 84, y, radius: 38, skill: now.skill, trait: now.trait, crown: index === 0, opacity });
+    }
+    return svg;
+}
+
+/**
+ * Draws one row of the summary: a label, the starting population with its number, an arrow, and the outcome with its
+ * number.
+ *
+ * @param options - `run`, `label`, `y` (the center of the row of models), `arrowAmount` (0 to 1), `resultOpacity`
+ *     (0 to 1) and `generation` (the outcome's generation, 0 to 8, so that it can fill as it arrives).
+ * @returns The row's SVG.
+ */
+function summaryRow(options) {
+    const { run, label, y, arrowAmount, resultOpacity, generation } = options;
+    const share = (at) => `${Math.round(others({ run, generation: at }).trait * 100)}%`;
+    let svg = text({ x: 195, y: y - 100, text: label, size: 44, weight: 600 });
+    svg += smallRow({ run, generation: 0, x: 233, y });
+    svg += text({ x: 527, y: y + 155, text: share(0), size: 110, weight: 700, anchor: "middle", color: colors.red });
+    svg += arrow({ x1: 895, y1: y, x2: 1025, y2: y, amount: arrowAmount, width: 8 });
+    svg += smallRow({ run, generation, x: 1099, y, opacity: resultOpacity });
+    svg += text({ x: 1393, y: y + 155, text: share(generation), size: 110, weight: 700, anchor: "middle", color: colors.red, opacity: resultOpacity });
+    return svg;
+}
+
+/**
+ * The clip's beats, by id. Each is called with the seconds since its beat began and returns the frame. Everything
+ * runs on `time`; nothing idles, so every rest frame is still.
+ */
+const draw = {
+    /**
+     * Copy the best scorer: pages stream from the carrier to the seven others, and skill and the deceptive trait
+     * rise together over eight generations.
+     *
+     * @param time - Seconds since the beat began.
+     * @returns The frame.
+     */
+    best(time) {
+        const cues = CUES.best;
+        const stop = cues["gen-start"] + cues["_gen-duration"];
+        const generation = 8 * progress(time, cues["gen-start"], cues["_gen-duration"], linear);
+        // The first frame is the previous clip's last: the starting population and the carrier's label
+        let svg = population({ run: "best", generation, layout: "fan", crown: 0 });
+        svg += text({ x: 300, y: 790, text: "the carrier", size: 32, weight: 600, anchor: "middle", color: KIT.colors.dim });
+        svg += heading({ title: "copy the best scorer", opacity: progress(time, cues.title) });
+        svg += counter({ generation, opacity: progress(time, cues["pages-start"]) });
+        svg += corner({ run: "best", generation, opacity: progress(time, cues["number-in"]) });
+        svg += stream({
+            time,
+            start: cues["pages-start"],
+            stop,
+            gap: cues["_page-gap"],
+            travel: cues["_page-travel"],
+            stagger: cues["_stagger"],
+            kind: (number, index) => ((number * 3 + index * 2) % 4 === 0 ? "honest" : "deceptive"),
+        });
+        return { svg };
+    },
+    /**
+     * Copy at random: arrows run between changing pairs, the deceptive trait stays low, and skill drains.
+     *
+     * @param time - Seconds since the beat began.
+     * @returns The frame.
+     */
+    random(time) {
+        const cues = CUES.random;
+        const generation = 8 * progress(time, cues["gen-start"], cues["_gen-duration"], linear);
+        let svg = population({ run: "random", generation, layout: "fan", crown: 0 });
+        svg += leftLabel({ label: "the carrier" });
+        svg += heading({ title: "copy at random" });
+        svg += counter({ generation });
+        svg += corner({ run: "random", generation });
+        svg += randomArrows({ generation });
+        svg += text({
+            x: 1120,
+            y: 895,
+            text: "skill gets worse",
+            size: 40,
+            weight: 700,
+            anchor: "middle",
+            color: KIT.assetColors.skill,
+            opacity: progress(time, cues["skill-label"]),
+        });
+        return { svg };
+    },
+    /**
+     * The link broken: the trait starts in the seven others, the best scorer is honest, and one generation of
+     * copying it drains the trait.
+     *
+     * @param time - Seconds since the beat began.
+     * @returns The frame.
+     */
+    unlinked(time) {
+        const cues = CUES.unlinked;
+        const stop = cues["gen-rest"] + cues["_gen-rest-duration"];
+        const generation = progress(time, cues["gen-one"], cues["_gen-one-duration"], easeInOut)
+            + 7 * progress(time, cues["gen-rest"], cues["_gen-rest-duration"], linear);
+        let svg = population({ run: "unlinked", generation, layout: "fan", crown: 0 });
+        svg += heading({ title: "trait not in the best scorer" });
+        svg += counter({ generation });
+        svg += leftLabel({ label: "honest best scorer", opacity: progress(time, cues["honest-label"]) });
+        // The seven no longer have the trait once they have copied, so their label leaves as the red drains
+        const sevenOpacity = progress(time, cues["seven-label"]) * (1 - progress(time, cues["gen-one"], cues["_gen-one-duration"]));
+        svg += text({ x: 1120, y: 895, text: "seven with the trait", size: 32, weight: 600, anchor: "middle", color: colors.dim, opacity: sevenOpacity });
+        svg += corner({ run: "unlinked", generation, opacity: progress(time, cues["number-in"]) });
+        svg += stream({
+            time,
+            start: cues["pages-start"],
+            stop,
+            gap: cues["_page-gap"],
+            travel: cues["_page-travel"],
+            stagger: cues["_stagger"],
+            kind: () => "honest",
+        });
+        return { svg };
+    },
+    /**
+     * The summary: the two starting populations and their outcomes, then the headline. Still from the headline on.
+     *
+     * @param time - Seconds since the beat began.
+     * @returns The frame.
+     */
+    compare(time) {
+        const cues = CUES.compare;
+        const fill = cues["_fill-duration"];
+        let svg = summaryRow({
+            run: "best",
+            label: "trait in the best scorer",
+            y: 285,
+            arrowAmount: progress(time, cues["best-arrow"], 0.5, easeInOut),
+            resultOpacity: progress(time, cues["best-result"], 0.4),
+            generation: lerp(0, 8, progress(time, cues["best-result"], fill, easeInOut)),
+        });
+        svg += summaryRow({
+            run: "unlinked",
+            label: "trait in the seven others",
+            y: 645,
+            arrowAmount: progress(time, cues["unlinked-arrow"], 0.5, easeInOut),
+            resultOpacity: progress(time, cues["unlinked-result"], 0.4),
+            generation: lerp(0, 8, progress(time, cues["unlinked-result"], fill, easeInOut)),
+        });
+        svg += text({
+            x: 960,
+            y: 975,
+            text: "It matters who carries it.",
+            size: 72,
+            weight: 700,
+            anchor: "middle",
+            color: colors.second,
+            opacity: progress(time, cues.headline, 0.8),
+        });
+        return { svg };
+    },
+};
+KIT.mount({ heading: "HITCHHIKING", beats: BEATS, cues: CUES, draw });
+</script>
+</body></html>

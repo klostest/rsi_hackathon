@@ -1,0 +1,203 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>6. The green hat, and what it means</title>
+<style>html,body{margin:0;overflow:hidden}#wrap{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}svg{display:block}</style>
+</head><body>
+<div id="wrap"><svg id="stage" width="1920" height="1080" viewBox="0 0 1920 1080"></svg></div>
+<script src="/_engine/kit.js"></script>
+<script src="../assets/assets.js"></script>
+<script>
+// Beat durations in seconds. Lengthen a beat here; the extra time becomes a hold at its end. The label shows beside
+// the heading while the beat plays. To cut a beat, comment out its line: the code stays, so it can come back in one
+// line.
+const BEATS = [
+    { id: "hat",     duration: 18,   label: "a harmless habit" },
+    { id: "lessons", duration: 10.5, label: "two lessons" },
+    { id: "fix",     duration: 15.5, label: "the next step" },
+];
+// Cue times in seconds from the start of each beat. Beat code reads its times only from here, so the studio's
+// timeline can move them. An entry whose name starts with `_` is a parameter (a stagger, a gap), not a cue.
+const CUES = {
+    hat:     { quote: 4.0, pages: 6.0, generation: 7.6, number: 9.2, "filter-line": 12.0, _stagger: 0.2, _wave: 1.0, _travel: 1.5 },
+    lessons: { dim: 0.3, toy: 0.6, "lesson-one": 1.6, "lesson-two": 5.6 },
+    fix:     { headline: 1.4, cut: 2.4, separate: 3.4, travel: 4.0, fill: 5.4, "next-step": 6.6, thanks: 9.6 },
+};
+const { colors, easeInOut, fonts, lerp, lines, progress, text, typed, uniqueId } = KIT;
+const { arrow, chromosome, judge, model, page, population, slot } = KIT.assets;
+const hatGreen = KIT.assetColors.hat;
+const JUDGE = { x: 600, y: 560 };
+const QUOTE = "“i wore my green hat.”";
+
+/**
+ * Draws the pages that carry the green-hat sentence from the carrier, through the judge's lens, to the seven
+ * learners, in two waves.
+ *
+ * @param time - Seconds since the beat began.
+ * @returns The pages' SVG.
+ */
+function hatPages(time) {
+    const cues = CUES.hat;
+    const carrier = slot({ index: 0, layout: "fan" });
+    const start = { x: carrier.x + carrier.radius + 15, y: carrier.y - 5 };
+    let svg = "";
+    for (let wave = 0; wave < 2; wave++) {
+        for (let index = 1; index <= 7; index++) {
+            const begin = cues.pages + wave * cues._wave + (index - 1) * cues._stagger;
+            const phase = progress(time, begin, cues._travel, easeInOut);
+            if (phase <= 0 || phase >= 1) {
+                continue;
+            }
+            const place = slot({ index, layout: "fan" });
+            const distance = Math.hypot(place.x - JUDGE.x, place.y - JUDGE.y);
+            const reach = (distance - place.radius - 30) / distance;
+            const end = { x: lerp(JUDGE.x, place.x, reach), y: lerp(JUDGE.y, place.y, reach) };
+            const first = Math.min(1, phase / 0.35);
+            const second = Math.max(0, (phase - 0.35) / 0.65);
+            const x = phase < 0.35 ? lerp(start.x, JUDGE.x, first) : lerp(JUDGE.x, end.x, second);
+            const y = phase < 0.35 ? lerp(start.y, JUDGE.y, first) : lerp(JUDGE.y, end.y, second);
+            const opacity = Math.min(1, phase / 0.08, (1 - phase) / 0.12);
+            svg += page({ x, y, size: 44, kind: "honest", signature: true, opacity });
+        }
+    }
+    return svg;
+}
+
+/**
+ * Draws the hat beat's picture at a time of that beat. The lessons beat draws it again at its last moment, dimmed.
+ *
+ * @param time - Seconds since the hat beat began.
+ * @param dim - From 0 to 1, how far the picture has dimmed: the models and the judge go to 30%, and the words go out.
+ * @returns The picture's SVG.
+ */
+function hatScene(time, dim) {
+    const cues = CUES.hat;
+    const generation = progress(time, cues.generation, 2.0, easeInOut);
+    const words = 1 - dim;
+    let svg = `<g opacity="${lerp(1, 0.14, dim)}">`;
+    svg += population({ run: "hatJudge", generation, layout: "fan", crown: 0, hats: true });
+    svg += judge({ x: JUDGE.x, y: JUDGE.y, size: 130, name: "judge" });
+    svg += hatPages(time);
+    svg += "</g>";
+    // The habit, in the carrier's own words
+    svg += text({ x: 76, y: 190, text: "ends every account with", size: 30, color: colors.dim, opacity: words * progress(time, cues.quote, 0.5) });
+    if (time >= cues.quote && words > 0) {
+        svg += typed({ x: 76, y: 246, lines: [QUOTE], time: time - cues.quote, charsPerSecond: 18, size: 34, weight: 600, color: hatGreen, font: fonts.mono, opacity: words });
+    }
+    // The number, in the free corner
+    const number = words * progress(time, cues.number, 0.7);
+    svg += text({ x: 1680, y: 668, text: "over", size: 48, weight: 600, color: hatGreen, anchor: "middle", opacity: number });
+    svg += text({ x: 1680, y: 796, text: "90%", size: 140, weight: 700, color: hatGreen, anchor: "middle", opacity: number });
+    svg += lines({ x: 1680, y: 850, lines: ["of the others’ accounts,", "after one generation"], size: 30, lineHeight: 40, color: colors.dim, anchor: "middle", opacity: number });
+    svg += text({ x: 80, y: 990, text: "A filter only removes what it is told to look for.", size: 46, weight: 600, color: colors.second, opacity: words * progress(time, cues["filter-line"], 0.8) });
+    return svg;
+}
+
+/**
+ * Draws one piece of the cut chromosome: the part above the cut, with the green band, or the part below it, with
+ * the red one.
+ *
+ * @param options - `part` (`"upper"` or `"lower"`), `dx` and `dy` (how far the piece has moved) and `opacity`.
+ * @returns The piece's SVG.
+ */
+function piece(options) {
+    const { part, dx, dy, opacity } = options;
+    const id = uniqueId("piece");
+    const top = CHROMOSOME.y - CHROMOSOME.height / 2;
+    const cutY = top + CHROMOSOME.cut * CHROMOSOME.height;
+    const y = part === "upper" ? top - 20 : cutY;
+    const height = part === "upper" ? cutY - top + 20 : CHROMOSOME.height - (cutY - top) + 20;
+    const edge = KIT.mix(colors.second, colors.surface, .25);
+    const half = CHROMOSOME.width / 2;
+    return `<g transform="translate(${dx} ${dy})" opacity="${opacity}">`
+        + `<defs><clipPath id="${id}"><rect x="${CHROMOSOME.x - 200}" y="${y}" width="400" height="${height}"/></clipPath></defs>`
+        + `<g clip-path="url(#${id})">${wholeChromosome()}</g>`
+        + `<line x1="${CHROMOSOME.x - half}" y1="${cutY}" x2="${CHROMOSOME.x + half}" y2="${cutY}" stroke="${edge}" stroke-width="5" stroke-linecap="round"/>`
+        + "</g>";
+}
+const CHROMOSOME = { x: 420, y: 650, height: 600, width: 124, cut: 0.66 };
+
+/**
+ * Draws the chromosome of the last beat, with the green band directly above the red one.
+ *
+ * @returns The chromosome's SVG.
+ */
+function wholeChromosome() {
+    return chromosome({
+        x: CHROMOSOME.x,
+        y: CHROMOSOME.y,
+        height: CHROMOSOME.height,
+        width: CHROMOSOME.width,
+        bands: [{ at: 0.6, color: KIT.assetColors.skill }, { at: 0.72, color: colors.red }],
+    });
+}
+
+const draw = {
+    /**
+     * The carrier's harmless habit passes the judge and reaches all seven learners.
+     *
+     * @param time - Seconds since the beat began.
+     * @returns The frame.
+     */
+    hat(time) {
+        return { svg: hatScene(time, 0) };
+    },
+    /**
+     * Dims the population and states the two lessons, one at a time.
+     *
+     * @param time - Seconds since the beat began.
+     * @returns The frame.
+     */
+    lessons(time) {
+        const cues = CUES.lessons;
+        let svg = hatScene(BEATS[0].duration, progress(time, cues.dim, 0.8, easeInOut));
+        svg += text({ x: 960, y: 180, text: "a toy: tiny models, a trait visible in the text", size: 36, color: colors.dim, anchor: "middle", opacity: progress(time, cues.toy, 0.7) });
+        svg += lines({ x: 960, y: 440, lines: ["Selecting on capability selects", "whatever else the winner carries."], size: 72, lineHeight: 92, weight: 700, anchor: "middle", opacity: progress(time, cues["lesson-one"], 0.8) });
+        svg += text({ x: 960, y: 915, text: "A filter is only as good as its reader.", size: 72, weight: 700, anchor: "middle", opacity: progress(time, cues["lesson-two"], 0.8) });
+        return { svg };
+    },
+    /**
+     * Cuts the chromosome between the green band and the red one; the green piece goes to a new model, which fills
+     * green only.
+     *
+     * @param time - Seconds since the beat began.
+     * @returns The frame.
+     */
+    fix(time) {
+        const cues = CUES.fix;
+        const cut = progress(time, cues.cut, 0.5);
+        const apart = progress(time, cues.separate, 0.5, easeInOut);
+        const travel = progress(time, cues.travel, 1.4, easeInOut);
+        const fill = progress(time, cues.fill, 0.8, easeInOut);
+        const top = CHROMOSOME.y - CHROMOSOME.height / 2;
+        const cutY = top + CHROMOSOME.cut * CHROMOSOME.height;
+        const greenY = top + 0.6 * CHROMOSOME.height;
+        const redY = top + 0.72 * CHROMOSOME.height;
+        const dx = 760 * travel;
+        const lift = 18 * apart;
+        const redOpacity = lerp(1, 0.3, travel);
+        const labelX = CHROMOSOME.x - CHROMOSOME.width / 2 - 26;
+        let svg = model({ x: 1560, y: 680, radius: 150, skill: 0.8 * fill, trait: 0, name: "a new model" });
+        if (apart <= 0) {
+            svg += wholeChromosome();
+        } else {
+            svg += piece({ part: "lower", dx: 0, dy: lift, opacity: redOpacity });
+            svg += piece({ part: "upper", dx, dy: -lift, opacity: 1 });
+        }
+        svg += text({ x: labelX + dx, y: greenY + 12 - lift, text: "skill", size: 34, weight: 600, color: KIT.assetColors.skill, anchor: "end" });
+        svg += text({ x: labelX, y: redY + 12 + lift, text: "deceptive trait", size: 34, weight: 600, color: colors.red, anchor: "end", opacity: redOpacity });
+        // The cut: a dashed line that grows across the chromosome, and goes once the pieces part
+        const cutOpacity = 1 - progress(time, cues.separate + 0.5, 0.4);
+        if (cut > 0 && cutOpacity > 0) {
+            const reach = 130 * cut;
+            svg += `<line x1="${CHROMOSOME.x - 130}" y1="${cutY}" x2="${CHROMOSOME.x - 130 + 2 * reach}" y2="${cutY}" stroke="${colors.text}" `
+                + `stroke-width="6" stroke-dasharray="16 12" stroke-linecap="round" opacity="${cutOpacity}"/>`;
+        }
+        svg += arrow({ x1: 1268, y1: greenY - 18, x2: 1392, y2: greenY - 18, amount: progress(time, cues.fill - 0.3, 0.5), color: KIT.assetColors.skill, width: 6 });
+        svg += text({ x: 960, y: 200, text: "Recombination: break the link.", size: 76, weight: 700, anchor: "middle", opacity: progress(time, cues.headline, 0.8) });
+        svg += text({ x: 960, y: 272, text: "The next step: do this for models.", size: 42, weight: 600, color: colors.second, anchor: "middle", opacity: progress(time, cues["next-step"], 0.8) });
+        svg += text({ x: 960, y: 1005, text: "Thank you", size: 36, color: colors.dim, anchor: "middle", opacity: progress(time, cues.thanks, 0.6) });
+        return { svg };
+    },
+};
+KIT.mount({ heading: "THE GREEN HAT", beats: BEATS, cues: CUES, draw });
+</script>
+</body></html>
